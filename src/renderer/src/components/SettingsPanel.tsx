@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { Icon, Modal, Toggle } from './ui'
+import QuickPanelSettings from './QuickPanelSettings'
 
 const SECTIONS = [
   ['library', '素材库'],
   ['appearance', '外观'],
   ['startup', '启动与窗口'],
+  ['quick', '快速面板'],
   ['import', '导入规则'],
   ['duplicates', '重复检测'],
   ['capture', '浏览器插件'],
@@ -283,6 +285,8 @@ export default function SettingsPanel(): React.ReactElement {
             />
           </Row>
         </div>
+
+        <QuickPanelSettings />
 
         <div className="set-group" id="set-import">
           <div className="set-group-title">导入规则</div>

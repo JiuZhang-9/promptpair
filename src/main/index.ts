@@ -21,6 +21,7 @@ import { isCliRequest, runCli, handleForwardedAdd, queueForwarded, drainForwarde
 import { initUpdater, onUpdateStatus } from './updater'
 import { startCaptureServer, stopCaptureServer } from './capture'
 import { applyTitleBarOverlay, applyUiScale, clampUiScale, TITLEBAR_HEIGHT } from './appearance'
+import { QuickPanel, registerPaletteIpc } from './palette'
 
 // 自动化验收：CLI 使用隔离的 userData，避免和正在运行的 GUI 抢单实例锁
 if (process.env.PP_CLI_USER_DATA) {
@@ -88,6 +89,7 @@ const MIME: Record<string, string> = {
 let win: BrowserWindow | null = null
 let ctx: AppCtx | null = null
 let tray: Tray | null = null
+let quickPanel: QuickPanel | null = null
 let quitting = false
 let boundsTimer: NodeJS.Timeout | null = null
 
@@ -152,27 +154,70 @@ function trayIconPath(): string {
     : path.join(__dirname, '../../build/icon.png')
 }
 
+function trayTemplate(): Electron.MenuItemConstructorOptions[] {
+  const enabled = !!ctx?.cfg.data.quickPanelEnabled
+  const paused = !!quickPanel?.isPaused()
+  const openQuick = (mode: 'search' | 'capture'): void => {
+    if (enabled) void quickPanel?.show(mode, true)
+    else {
+      showMainWindow()
+      win?.webContents.send('app:openSettings', { section: 'quick' })
+    }
+  }
+  const items: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: enabled ? (paused ? '快速面板（已暂停）' : '快速面板') : '快速面板（未开启）',
+      click: () => openQuick('search')
+    },
+    {
+      label: '快速录入…',
+      click: () => openQuick('capture')
+    }
+  ]
+  if (enabled) {
+    items.push({
+      label: paused ? '恢复全局快捷键' : '暂停全局快捷键',
+      type: 'checkbox',
+      checked: paused,
+      click: () => quickPanel?.setPaused(!paused)
+    })
+  }
+  items.push(
+    { type: 'separator' },
+    { label: '显示主窗口', click: () => showMainWindow() },
+    { type: 'separator' },
+    {
+      label: '退出 PromptPair',
+      click: () => {
+        quitting = true
+        app.quit()
+      }
+    }
+  )
+  return items
+}
+
+function refreshTrayMenu(): void {
+  if (!tray) return
+  try {
+    tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()))
+  } catch {
+    /* ignore */
+  }
+}
+
 function ensureTray(): boolean {
-  if (tray) return true
+  if (tray) {
+    refreshTrayMenu()
+    return true
+  }
   try {
     let img = nativeImage.createFromPath(trayIconPath())
     if (img.isEmpty()) img = nativeImage.createFromPath(process.execPath)
     if (img.isEmpty()) return false
     tray = new Tray(img.resize({ width: 16, height: 16 }))
     tray.setToolTip('PromptPair')
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: '显示主窗口', click: () => showMainWindow() },
-        { type: 'separator' },
-        {
-          label: '退出 PromptPair',
-          click: () => {
-            quitting = true
-            app.quit()
-          }
-        }
-      ])
-    )
+    refreshTrayMenu()
     tray.on('click', () => showMainWindow())
     tray.on('double-click', () => showMainWindow())
     return true
@@ -225,7 +270,10 @@ function syncDesktopPrefs(): void {
   if (!ctx) return
   applyLoginItem(ctx.cfg.data)
   const needTray =
-    ctx.cfg.data.minimizeToTray || (!!win && !win.isVisible()) || HIDDEN_START
+    ctx.cfg.data.quickPanelEnabled ||
+    ctx.cfg.data.minimizeToTray ||
+    (!!win && !win.isVisible()) ||
+    HIDDEN_START
   if (needTray) ensureTray()
   else destroyTray()
 }
@@ -329,7 +377,8 @@ function createWindow(uiScale = 1, startHidden = false): void {
 
   win.on('close', (e) => {
     persistWindowState()
-    if (!quitting && ctx?.cfg.data.minimizeToTray) {
+    // 快速面板要靠进程常驻才能响应全局键；开启后关闭主窗口必须留在托盘
+    if (!quitting && (ctx?.cfg.data.minimizeToTray || ctx?.cfg.data.quickPanelEnabled)) {
       e.preventDefault()
       win?.hide()
       ensureTray()
@@ -465,6 +514,26 @@ app.whenReady().then(async () => {
   createWindow(ctx.cfg.data.uiScale ?? 1, HIDDEN_START)
   registerIpc(ctx)
 
+  quickPanel = new QuickPanel({
+    get lib() {
+      return lib
+    },
+    get cfg() {
+      return cfg
+    },
+    mainWindow: () => win,
+    showMainWindow,
+    openSettings: () => {
+      showMainWindow()
+      win?.webContents.send('app:openSettings', { section: 'quick' })
+    },
+    notifyLibraryChanged: () => win?.webContents.send('lib:changed'),
+    syncTray: () => syncDesktopPrefs()
+  })
+  ctx.quickPanel = quickPanel
+  registerPaletteIpc(quickPanel)
+  quickPanel.start()
+
   nativeTheme.on('updated', () => {
     applyTitleBarOverlay(win, ctx?.cfg.data.uiScale ?? 1)
     win?.webContents.send('theme:changed', { dark: nativeTheme.shouldUseDarkColors })
@@ -477,6 +546,8 @@ app.whenReady().then(async () => {
   const flush = (): void => {
     quitting = true
     persistWindowState()
+    quickPanel?.dispose()
+    quickPanel = null
     destroyTray()
     try {
       lib?.dispose()
@@ -507,6 +578,11 @@ app.whenReady().then(async () => {
       ctx?.lib?.dispose()
     } catch {
       /* ignore */
+    }
+    // 快速面板开启时保持进程存活（即使主窗口被销毁，托盘/全局键还能用）
+    if (ctx?.cfg.data.quickPanelEnabled) {
+      ensureTray()
+      return
     }
     if (process.platform !== 'darwin') app.quit()
   })

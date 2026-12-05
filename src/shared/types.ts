@@ -104,6 +104,10 @@ export interface PromptEntry {
   source: SourceInfo
   createdAt: string
   updatedAt: string
+  /** 最近一次从快速面板取用的时间；老库没有，缺省时按 updatedAt 兜底 */
+  lastUsedAt?: string
+  /** 从快速面板取用的次数；老库没有 */
+  useCount?: number
 }
 
 export interface TagGroup {
@@ -226,7 +230,7 @@ export interface LibraryData {
 }
 
 export type SortKey = 'newest' | 'oldest' | 'rating' | 'title' | 'assets'
-export type KindFilter = 'all' | 'image' | 'video'
+export type KindFilter = 'all' | 'image' | 'video' | 'text'
 export type TagMode = 'or' | 'and'
 
 /** 把当前搜索、筛选和排序保存成一个可复用视图 */
@@ -300,6 +304,14 @@ export interface AppConfig {
   sidebarCollapsed?: boolean
   /** 右栏是否收起（仅 UI 偏好，存 userData，不进库） */
   rightPanelCollapsed?: boolean
+  /** 全局快速面板总开关 */
+  quickPanelEnabled: boolean
+  /** 取用快捷键（Electron accelerator，如 Shift+F5） */
+  quickPanelHotkey: string
+  /** 录入快捷键（Electron accelerator，如 Shift+F6） */
+  quickPanelCaptureHotkey: string
+  /** 面板失焦自动收起 */
+  quickPanelCloseOnBlur: boolean
   /** 最近一次「整个库」全量分享包的基线，用于增量导出 */
   packBaseExportedAt?: string
   packBasePackId?: string
@@ -427,6 +439,77 @@ export interface UpdateStatus {
   version?: string
   percent?: number
   message?: string
+}
+
+/* ────────────────────────── 快速面板（0.18.0） ────────────────────────── */
+
+/** 面板里的一条结果；只带渲染需要的字段，不把整库塞进渲染进程 */
+export interface PaletteEntrySummary {
+  id: Id
+  title: string
+  positive: string
+  negative: string
+  tags: string[]
+  collection: string
+  model: string
+  favorite: boolean
+  useCount: number
+  lastUsedAt?: string
+  updatedAt: string
+  /** 首个产物；纯提示词条目为空 */
+  assetId?: Id
+  assetKind?: AssetKind
+  textOnly: boolean
+}
+
+export type PaletteGroupKey = 'recent' | 'favorites' | 'newest' | 'results'
+
+export interface PaletteGroup {
+  key: PaletteGroupKey
+  label: string
+  items: PaletteEntrySummary[]
+}
+
+export interface PaletteSearchResult {
+  query: string
+  /** 全库条数，空查询时显示总数而不是分组条数 */
+  total: number
+  groups: PaletteGroup[]
+}
+
+export interface PaletteMeta {
+  tags: { id: Id; name: string; color: string }[]
+  collections: { id: Id; name: string; color: string }[]
+}
+
+export interface QuickPanelHotkeyState {
+  accel: string
+  ok: boolean
+  error?: string
+}
+
+export interface QuickPanelStatus {
+  enabled: boolean
+  paused: boolean
+  hotkeys: { search: string; capture: string }
+  search: QuickPanelHotkeyState
+  capture: QuickPanelHotkeyState
+}
+
+export interface PaletteSaveInput {
+  text: string
+  title: string
+  note: string
+  tagIds: Id[]
+  collectionIds: Id[]
+}
+
+export interface PaletteSaveResult {
+  ok: boolean
+  entry?: PaletteEntrySummary
+  /** 正文已存在时返回该条，不重复写入 */
+  duplicateOf?: PaletteEntrySummary
+  error?: string
 }
 
 /* ────────────────────────── 标签治理 / AI 打标 ────────────────────────── */

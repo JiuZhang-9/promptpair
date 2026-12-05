@@ -1,0 +1,683 @@
+import path from 'node:path'
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  globalShortcut,
+  ipcMain,
+  screen
+} from 'electron'
+import type {
+  AppConfig,
+  EntryDraft,
+  PaletteEntrySummary,
+  PaletteGroup,
+  PaletteMeta,
+  PaletteSaveInput,
+  PaletteSaveResult,
+  PaletteSearchResult,
+  PromptEntry,
+  QuickPanelStatus
+} from '../shared/types'
+import type { Library } from './library'
+import type { Config } from './config'
+
+/**
+ * 全局快速面板（0.18.0 · 方案 A）
+ *
+ * 一个无边框悬浮窗，两种模式：
+ *   - 取用：搜库 → Enter 复制 → 回到当前软件 Ctrl+V
+ *   - 录入：读剪贴板预填 → Ctrl+Enter 存进画廊
+ *
+ * Electron 不能跨应用输入文本，所以本版只写系统剪贴板；
+ * 模拟 Ctrl+V 留给后续版本，不在这里偷偷注入按键。
+ */
+
+const PANEL_W = 780
+const PANEL_H = 540
+const WINDOW_PAD = 8
+const DEFAULT_HOTKEYS = { search: 'Shift+F5', capture: 'Shift+F6' }
+
+const MODIFIERS = new Set([
+  'ctrl',
+  'control',
+  'alt',
+  'shift',
+  'super',
+  'meta',
+  'win',
+  'command',
+  'cmd',
+  'commandorcontrol',
+  'cmdorctrl'
+])
+
+const RESERVED = new Set([
+  'super+l',
+  'super+d',
+  'super+e',
+  'super+r',
+  'super+x',
+  'super+i',
+  'super+a',
+  'super+s',
+  'super+v',
+  'alt+tab',
+  'alt+f4',
+  'ctrl+alt+del',
+  'ctrl+shift+esc',
+  'ctrl+alt+esc'
+])
+
+const nowIso = (): string => new Date().toISOString()
+
+function norm(text: string): string {
+  return String(text || '').toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+function deriveTitle(text: string): string {
+  const first = String(text || '').split('\n').map((x) => x.trim()).find(Boolean) || ''
+  const clause = first.split(/[，,。.；;]/)[0].trim()
+  const base = clause.length >= 6 ? clause : first
+  const clean = base.replace(/\s--\S+(?:\s+[^\s-]+)?/g, '').replace(/[，。,.!?！？；;：:]+$/, '').trim()
+  const t = clean || '未命名提示词'
+  return t.length > 28 ? t.slice(0, 28) + '…' : t
+}
+
+/** 校验 accelerator；返回错误文案，合法时返回 null */
+function validateAccel(accel: string): string | null {
+  const raw = String(accel || '').trim()
+  if (!raw) return '快捷键不能为空'
+  const parts = raw.split('+').map((s) => s.trim()).filter(Boolean)
+  if (parts.length < 2) return '至少需要一个修饰键 + 一个按键'
+  const key = parts[parts.length - 1]
+  const mods = parts.slice(0, -1)
+  if (!mods.length) return '至少需要一个修饰键（Ctrl / Alt / Shift / Win）'
+  if (MODIFIERS.has(key.toLowerCase())) return '最后必须是一个非修饰键'
+  const bad = mods.find((m) => !MODIFIERS.has(m.toLowerCase()))
+  if (bad) return '不支持的修饰键：' + bad
+  const normalized = raw.toLowerCase().replace(/\s+/g, '')
+  if (RESERVED.has(normalized)) return '这是 Windows 系统保留组合'
+  return null
+}
+
+/** Electron 的 Windows 键写 Super；界面显示 Win */
+function registerable(accel: string): string {
+  return accel.replace(/\bWin\b/gi, 'Super').replace(/\bMeta\b/gi, 'Super')
+}
+
+function sameAccel(a: string, b: string): boolean {
+  return registerable(a).toLowerCase() === registerable(b).toLowerCase()
+}
+
+export interface QuickPanelCtx {
+  get lib(): Library
+  get cfg(): Config
+  mainWindow(): BrowserWindow | null
+  showMainWindow(): void
+  openSettings(): void
+  notifyLibraryChanged(): void
+  syncTray(): void
+}
+
+interface HotkeyState {
+  accel: string
+  ok: boolean
+  error?: string
+}
+
+export class QuickPanel {
+  private win: BrowserWindow | null = null
+  private registered: string[] = []
+  private paused = false
+  private quitting = false
+  private started = false
+  private mode: 'search' | 'capture' = 'search'
+  private status: { search: HotkeyState; capture: HotkeyState } = {
+    search: { accel: DEFAULT_HOTKEYS.search, ok: true },
+    capture: { accel: DEFAULT_HOTKEYS.capture, ok: true }
+  }
+  private blurTimer: NodeJS.Timeout | null = null
+
+  constructor(private ctx: QuickPanelCtx) {}
+
+  private get cfg(): AppConfig {
+    return this.ctx.cfg.data
+  }
+
+  /* ────────────────────────── 生命周期 ────────────────────────── */
+
+  start(): void {
+    if (this.started) return
+    this.started = true
+    this.syncConfig()
+    app.on('will-quit', () => this.dispose())
+  }
+
+  dispose(): void {
+    this.quitting = true
+    this.unregisterAll()
+    if (this.blurTimer) {
+      clearTimeout(this.blurTimer)
+      this.blurTimer = null
+    }
+    if (this.win && !this.win.isDestroyed()) {
+      try {
+        this.win.destroy()
+      } catch {
+        /* ignore */
+      }
+    }
+    this.win = null
+  }
+
+  isEnabled(): boolean {
+    return !!this.cfg.quickPanelEnabled
+  }
+
+  isPaused(): boolean {
+    return this.paused
+  }
+
+  getStatus(): QuickPanelStatus {
+    return {
+      enabled: !!this.cfg.quickPanelEnabled,
+      paused: this.paused,
+      hotkeys: {
+        search: this.cfg.quickPanelHotkey || DEFAULT_HOTKEYS.search,
+        capture: this.cfg.quickPanelCaptureHotkey || DEFAULT_HOTKEYS.capture
+      },
+      search: this.status.search,
+      capture: this.status.capture
+    }
+  }
+
+  /* ────────────────────────── 快捷键 ────────────────────────── */
+
+  private unregisterAll(): void {
+    for (const accel of this.registered) {
+      try {
+        globalShortcut.unregister(accel)
+      } catch {
+        /* ignore */
+      }
+    }
+    this.registered = []
+  }
+
+  private registerOne(accel: string, mode: 'search' | 'capture'): HotkeyState {
+    const error = validateAccel(accel)
+    if (error) return { accel, ok: false, error }
+    const target = registerable(accel)
+    try {
+      const ok = globalShortcut.register(target, () => {
+        void this.show(mode)
+      })
+      if (!ok) return { accel, ok: false, error: '可能被其他软件占用' }
+      this.registered.push(target)
+      return { accel, ok: true }
+    } catch (e) {
+      return { accel, ok: false, error: (e as Error).message || '注册失败' }
+    }
+  }
+
+  /** 配置变化 / 暂停 / 开关后调用：重新注册并同步托盘 */
+  syncConfig(): void {
+    this.unregisterAll()
+    const searchAccel = this.cfg.quickPanelHotkey || DEFAULT_HOTKEYS.search
+    const captureAccel = this.cfg.quickPanelCaptureHotkey || DEFAULT_HOTKEYS.capture
+    const enabled = !!this.cfg.quickPanelEnabled
+    if (!enabled || this.paused) {
+      this.status = {
+        search: { accel: searchAccel, ok: true },
+        capture: { accel: captureAccel, ok: true }
+      }
+    } else if (sameAccel(searchAccel, captureAccel)) {
+      const search = this.registerOne(searchAccel, 'search')
+      this.status = {
+        search,
+        capture: { accel: captureAccel, ok: false, error: '取用和录入不能使用同一个组合' }
+      }
+    } else {
+      this.status = {
+        search: this.registerOne(searchAccel, 'search'),
+        capture: this.registerOne(captureAccel, 'capture')
+      }
+    }
+    if (!enabled && this.win?.isVisible()) this.hide()
+    if (!enabled && this.win && !this.win.isDestroyed()) {
+      const w = this.win
+      this.win = null
+      try {
+        w.destroy()
+      } catch {
+        /* ignore */
+      }
+    }
+    this.ctx.syncTray()
+    this.pushStatus()
+  }
+
+  setPaused(paused: boolean): QuickPanelStatus {
+    this.paused = !!paused
+    this.syncConfig()
+    return this.getStatus()
+  }
+
+  setHotkeys(next: { search: string; capture: string }): {
+    ok: boolean
+    error?: string
+    status: QuickPanelStatus
+  } {
+    const search = String(next?.search || '').trim()
+    const capture = String(next?.capture || '').trim()
+    const err = validateAccel(search) || validateAccel(capture)
+    if (err) return { ok: false, error: err, status: this.getStatus() }
+    if (sameAccel(search, capture)) {
+      return { ok: false, error: '取用和录入不能使用同一个组合', status: this.getStatus() }
+    }
+
+    const old = {
+      search: this.cfg.quickPanelHotkey,
+      capture: this.cfg.quickPanelCaptureHotkey
+    }
+    this.ctx.cfg.patch({
+      quickPanelHotkey: search,
+      quickPanelCaptureHotkey: capture
+    })
+    this.syncConfig()
+    const failed = [this.status.search, this.status.capture].find((s) => !s.ok)
+    if (failed) {
+      this.ctx.cfg.patch({
+        quickPanelHotkey: old.search || DEFAULT_HOTKEYS.search,
+        quickPanelCaptureHotkey: old.capture || DEFAULT_HOTKEYS.capture
+      })
+      this.syncConfig()
+      return { ok: false, error: failed.error || '快捷键注册失败', status: this.getStatus() }
+    }
+    return { ok: true, status: this.getStatus() }
+  }
+
+  private pushStatus(): void {
+    this.ctx.mainWindow()?.webContents.send('quickPanel:status', this.getStatus())
+  }
+
+  /* ────────────────────────── 窗口 ────────────────────────── */
+
+  private ensureWindow(): BrowserWindow {
+    if (this.win && !this.win.isDestroyed()) return this.win
+    const win = new BrowserWindow({
+      width: PANEL_W + WINDOW_PAD * 2,
+      height: PANEL_H + WINDOW_PAD * 2,
+      show: false,
+      frame: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      transparent: true,
+      backgroundColor: '#00000000',
+      hasShadow: true,
+      roundedCorners: true,
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+        webSecurity: true,
+        spellcheck: false
+      }
+    })
+    win.setMenuBarVisibility(false)
+    win.setAlwaysOnTop(true, 'screen-saver')
+    win.setSkipTaskbar(true)
+
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', (e, url) => {
+      const dev = process.env['ELECTRON_RENDERER_URL']
+      if (dev && url.startsWith(dev)) return
+      if (url.startsWith('file://')) return
+      e.preventDefault()
+    })
+
+    win.on('blur', () => {
+      if (this.quitting || !this.cfg.quickPanelCloseOnBlur) return
+      if (win.webContents.isDevToolsOpened()) return
+      if (this.blurTimer) clearTimeout(this.blurTimer)
+      this.blurTimer = setTimeout(() => {
+        this.blurTimer = null
+        if (!win.isDestroyed() && !win.isFocused()) this.hide()
+      }, 90)
+    })
+
+    win.on('close', (e) => {
+      if (this.quitting) return
+      e.preventDefault()
+      this.hide()
+    })
+
+    win.on('closed', () => {
+      this.win = null
+    })
+
+    const dev = process.env['ELECTRON_RENDERER_URL']
+    if (dev) {
+      void win.loadURL(dev + '/palette.html')
+    } else {
+      void win.loadFile(path.join(__dirname, '../renderer/palette.html'))
+    }
+
+    this.win = win
+    return win
+  }
+
+  private waitReady(win: BrowserWindow): Promise<void> {
+    return new Promise((resolve) => {
+      if (!win.webContents.isLoadingMainFrame()) {
+        resolve()
+        return
+      }
+      let done = false
+      const finish = (): void => {
+        if (done) return
+        done = true
+        resolve()
+      }
+      win.webContents.once('did-finish-load', finish)
+      setTimeout(finish, 1800)
+    })
+  }
+
+  private placeWindow(win: BrowserWindow): void {
+    const point = screen.getCursorScreenPoint()
+    const display = screen.getDisplayNearestPoint(point)
+    const area = display.workArea
+    const width = Math.min(PANEL_W + WINDOW_PAD * 2, Math.max(420, area.width - 20))
+    const height = Math.min(PANEL_H + WINDOW_PAD * 2, Math.max(360, area.height - 20))
+    const x = Math.round(area.x + (area.width - width) / 2)
+    const top = Math.round(area.y + Math.max(20, area.height * 0.1))
+    const y = Math.round(Math.min(top, area.y + area.height - height - 12))
+    win.setBounds({ x, y, width, height })
+  }
+
+  async show(mode: 'search' | 'capture', force = false): Promise<void> {
+    if (!this.cfg.quickPanelEnabled) {
+      this.ctx.showMainWindow()
+      this.ctx.openSettings()
+      return
+    }
+    if (this.paused && !force) {
+      this.ctx.showMainWindow()
+      this.ctx.openSettings()
+      return
+    }
+
+    const win = this.ensureWindow()
+    if (win.isVisible() && this.mode === mode) {
+      this.hide()
+      return
+    }
+    if (win.isVisible() && this.mode !== mode) {
+      this.mode = mode
+      win.webContents.send('palette:show', { mode })
+      win.focus()
+      return
+    }
+
+    this.mode = mode
+    await this.waitReady(win)
+    this.placeWindow(win)
+    win.show()
+    win.focus()
+    win.webContents.send('palette:show', { mode })
+  }
+
+  hide(): void {
+    if (this.blurTimer) {
+      clearTimeout(this.blurTimer)
+      this.blurTimer = null
+    }
+    if (this.win && !this.win.isDestroyed()) this.win.hide()
+  }
+
+  /* ────────────────────────── 数据 ────────────────────────── */
+
+  private lastUsedTime(e: PromptEntry): number {
+    return Date.parse(e.lastUsedAt || e.updatedAt || e.createdAt || '') || 0
+  }
+
+  private summary(e: PromptEntry): PaletteEntrySummary {
+    const tags = new Map(this.ctx.lib.data.tags.map((t) => [t.id, t.name]))
+    const coll = e.collectionIds.length
+      ? this.ctx.lib.data.collections.find((c) => c.id === e.collectionIds[0])
+      : undefined
+    const asset = e.assetIds.length ? this.ctx.lib.getAsset(e.assetIds[0]) : undefined
+    return {
+      id: e.id,
+      title: e.title || '未命名',
+      positive: e.positive || '',
+      negative: e.negative || '',
+      tags: e.tagIds.map((id) => tags.get(id) || '').filter(Boolean),
+      collection: coll?.name || '',
+      model: (e.params?.model || '').trim(),
+      favorite: !!e.favorite,
+      useCount: e.useCount || 0,
+      lastUsedAt: e.lastUsedAt,
+      updatedAt: e.updatedAt,
+      assetId: asset?.id,
+      assetKind: asset?.kind,
+      textOnly: !asset
+    }
+  }
+
+  private score(
+    e: PromptEntry,
+    q: string,
+    tokens: string[],
+    tagNames: Map<string, string>,
+    collNames: Map<string, string>
+  ): number {
+    const title = e.title.toLowerCase()
+    const positive = e.positive.toLowerCase()
+    const tags = e.tagIds.map((id) => tagNames.get(id) || '')
+    const collection = (e.collectionIds[0] ? collNames.get(e.collectionIds[0]) || '' : '').toLowerCase()
+    const model = (e.params?.model || '').toLowerCase()
+    const hay = norm(
+      [title, positive, e.negative, collection, model, tags.join(' ')].join(' ')
+    )
+    if (!tokens.every((t) => hay.includes(t))) return 0
+    let s = 0
+    if (title === q) s += 220
+    else if (title.startsWith(q)) s += 130
+    else if (title.includes(q)) s += 85
+    if (positive.startsWith(q)) s += 55
+    else if (positive.includes(q)) s += 18
+    if (tags.some((t) => t.toLowerCase().includes(q))) s += 48
+    if (collection.includes(q)) s += 26
+    if (model.includes(q)) s += 26
+    if (e.favorite) s += 6
+    s += Math.min(e.useCount || 0, 20)
+    return s
+  }
+
+  search(raw: string): PaletteSearchResult {
+    const query = String(raw || '').trim()
+    const data = this.ctx.lib.data
+    if (!query) {
+      const recent = data.entries
+        .slice()
+        .sort((a, b) => this.lastUsedTime(b) - this.lastUsedTime(a))
+        .slice(0, 8)
+      const recentIds = new Set(recent.map((e) => e.id))
+      const favorites = data.entries
+        .filter((e) => e.favorite && !recentIds.has(e.id))
+        .slice(0, 6)
+      const favIds = new Set(favorites.map((e) => e.id))
+      const newest = data.entries
+        .filter((e) => !recentIds.has(e.id) && !favIds.has(e.id))
+        .slice()
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .slice(0, 8)
+      const groups: PaletteGroup[] = []
+      if (recent.length) {
+        groups.push({ key: 'recent', label: '最近使用', items: recent.map((e) => this.summary(e)) })
+      }
+      if (favorites.length) {
+        groups.push({
+          key: 'favorites',
+          label: '收藏',
+          items: favorites.map((e) => this.summary(e))
+        })
+      }
+      if (newest.length) {
+        groups.push({ key: 'newest', label: '最近添加', items: newest.map((e) => this.summary(e)) })
+      }
+      return { query, total: data.entries.length, groups }
+    }
+
+    const tokens = norm(query).split(' ').filter(Boolean)
+    const tagNames = new Map(data.tags.map((t) => [t.id, t.name]))
+    const collNames = new Map(data.collections.map((c) => [c.id, c.name]))
+    const scored = data.entries
+      .map((e) => ({ e, s: this.score(e, query.toLowerCase(), tokens, tagNames, collNames) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s || this.lastUsedTime(b.e) - this.lastUsedTime(a.e))
+      .slice(0, 50)
+    return {
+      query,
+      total: data.entries.length,
+      groups: [
+        {
+          key: 'results',
+          label: '搜索结果',
+          items: scored.map((x) => this.summary(x.e))
+        }
+      ]
+    }
+  }
+
+  meta(): PaletteMeta {
+    const data = this.ctx.lib.data
+    const groupColor = new Map(data.tagGroups.map((g) => [g.id, g.color]))
+    const counts = new Map<string, number>()
+    for (const e of data.entries) {
+      for (const id of e.tagIds) counts.set(id, (counts.get(id) || 0) + 1)
+    }
+    const tags = data.tags
+      .slice()
+      .sort((a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0) || a.name.localeCompare(b.name, 'zh-Hans-CN'))
+      .slice(0, 40)
+      .map((t) => ({ id: t.id, name: t.name, color: groupColor.get(t.groupId) || '#8e8e93' }))
+    return {
+      tags,
+      collections: data.collections
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+        .map((c) => ({ id: c.id, name: c.name, color: c.color }))
+    }
+  }
+
+  copy(entryId: string): { ok: boolean; text?: string } {
+    const entry = this.ctx.lib.getEntry(entryId)
+    if (!entry) return { ok: false }
+    clipboard.writeText(entry.positive || '')
+    entry.useCount = (entry.useCount || 0) + 1
+    entry.lastUsedAt = nowIso()
+    this.ctx.lib.touch()
+    return { ok: true, text: entry.positive || '' }
+  }
+
+  save(input: PaletteSaveInput, force?: boolean): PaletteSaveResult {
+    const text = String(input?.text || '').trim()
+    if (!text) return { ok: false, error: '提示词正文不能为空' }
+    const dup = this.ctx.lib.data.entries.find((e) => norm(e.positive) === norm(text))
+    if (dup && !force) {
+      return { ok: true, duplicateOf: this.summary(dup) }
+    }
+    const tagIds = new Set(this.ctx.lib.data.tags.map((t) => t.id))
+    const collIds = new Set(this.ctx.lib.data.collections.map((c) => c.id))
+    const draft: EntryDraft = {
+      title: String(input.title || '').trim() || deriveTitle(text),
+      positive: text,
+      negative: '',
+      note: String(input.note || '').trim(),
+      rating: 0,
+      favorite: false,
+      collectionIds: (input.collectionIds || []).filter((id) => collIds.has(id)),
+      tagIds: (input.tagIds || []).filter((id) => tagIds.has(id)),
+      assetIds: [],
+      params: {},
+      source: { platform: '快速录入' }
+    }
+    const entry = this.ctx.lib.upsertEntry(draft)
+    this.ctx.lib.flush()
+    this.ctx.notifyLibraryChanged()
+    return { ok: true, entry: this.summary(entry) }
+  }
+
+  readClipboard(): string {
+    const text = clipboard.readText().trim()
+    return text.length > 20000 ? text.slice(0, 20000) : text
+  }
+
+  openEntry(entryId: string): void {
+    this.hide()
+    this.ctx.showMainWindow()
+    setTimeout(() => {
+      this.ctx.mainWindow()?.webContents.send('app:openEntry', entryId)
+    }, 100)
+  }
+
+  openSettings(): void {
+    this.hide()
+    this.ctx.showMainWindow()
+    setTimeout(() => {
+      this.ctx.mainWindow()?.webContents.send('app:openSettings', { section: 'quick' })
+    }, 100)
+  }
+
+  getPaletteState(): {
+    enabled: boolean
+    paused: boolean
+    mode: 'search' | 'capture'
+    closeOnBlur: boolean
+    hotkeys: { search: string; capture: string }
+  } {
+    return {
+      enabled: !!this.cfg.quickPanelEnabled,
+      paused: this.paused,
+      mode: this.mode,
+      closeOnBlur: !!this.cfg.quickPanelCloseOnBlur,
+      hotkeys: {
+        search: this.cfg.quickPanelHotkey || DEFAULT_HOTKEYS.search,
+        capture: this.cfg.quickPanelCaptureHotkey || DEFAULT_HOTKEYS.capture
+      }
+    }
+  }
+}
+
+/** 注册面板专用 IPC；由主入口在 ctx 建好后调用一次 */
+export function registerPaletteIpc(qp: QuickPanel): void {
+  ipcMain.handle('palette:getState', () => qp.getPaletteState())
+  ipcMain.handle('palette:search', (_e, q: string) => qp.search(q))
+  ipcMain.handle('palette:meta', () => qp.meta())
+  ipcMain.handle('palette:readClipboard', () => qp.readClipboard())
+  ipcMain.handle('palette:copy', (_e, id: string) => qp.copy(id))
+  ipcMain.handle('palette:save', (_e, input: PaletteSaveInput, force?: boolean) =>
+    qp.save(input, force)
+  )
+  ipcMain.handle('palette:hide', () => qp.hide())
+  ipcMain.handle('palette:openEntry', (_e, id: string) => qp.openEntry(id))
+  ipcMain.handle('palette:openSettings', () => qp.openSettings())
+  ipcMain.handle('quickPanel:status', () => qp.getStatus())
+  ipcMain.handle('quickPanel:show', (_e, mode: 'search' | 'capture') =>
+    qp.show(mode === 'capture' ? 'capture' : 'search', true)
+  )
+  ipcMain.handle(
+    'quickPanel:setHotkeys',
+    (_e, next: { search: string; capture: string }) => qp.setHotkeys(next)
+  )
+  ipcMain.handle('quickPanel:setPaused', (_e, paused: boolean) => qp.setPaused(paused))
+}

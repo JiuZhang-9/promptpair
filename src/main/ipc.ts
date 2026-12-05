@@ -32,6 +32,7 @@ import { startCaptureServer, getCapturePort } from './capture'
 import { checkForUpdatesManually, getUpdateStatus, quitAndInstall } from './updater'
 import { APP_VERSION } from './version'
 import { applyUiScale } from './appearance'
+import type { QuickPanel } from './palette'
 
 export interface AppCtx {
   win: BrowserWindow | null
@@ -40,6 +41,8 @@ export interface AppCtx {
   cfg: Config
   /** 配置里的开机自启 / 托盘开关变化后，同步系统状态 */
   syncDesktop(): void
+  /** 全局快速面板；主入口创建后挂上 */
+  quickPanel?: QuickPanel
 }
 
 function send(ctx: AppCtx, channel: string, payload: unknown): void {
@@ -233,6 +236,13 @@ export function registerIpc(ctx: AppCtx): void {
       patch.startMinimized != null
     ) {
       ctx.syncDesktop()
+    }
+    if (
+      patch.quickPanelEnabled != null ||
+      patch.quickPanelHotkey != null ||
+      patch.quickPanelCaptureHotkey != null
+    ) {
+      ctx.quickPanel?.syncConfig()
     }
     return cfg
   })

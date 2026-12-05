@@ -476,7 +476,8 @@ export default function Sidebar(): React.ReactElement {
               [
                 ['all', '全部', 'grid'],
                 ['image', '图片', 'image'],
-                ['video', '视频', 'video']
+                ['video', '视频', 'video'],
+                ['text', '文本', 'text']
               ] as const
             ).map(([k, label, icon]) => (
               <button

@@ -133,6 +133,23 @@ const api = {
   winClose: () => ipcRenderer.invoke('window:close'),
   winIsMaximized: () => ipcRenderer.invoke('window:isMaximized') as Promise<boolean>,
 
+  /* 快速面板（0.18.0） */
+  paletteState: () => ipcRenderer.invoke('palette:getState'),
+  paletteSearch: (q: string) => ipcRenderer.invoke('palette:search', q),
+  paletteMeta: () => ipcRenderer.invoke('palette:meta'),
+  paletteClipboard: () => ipcRenderer.invoke('palette:readClipboard') as Promise<string>,
+  paletteCopy: (entryId: string) => ipcRenderer.invoke('palette:copy', entryId),
+  paletteSave: (input: unknown, force?: boolean) =>
+    ipcRenderer.invoke('palette:save', input, force),
+  paletteHide: () => ipcRenderer.invoke('palette:hide'),
+  paletteOpenEntry: (entryId: string) => ipcRenderer.invoke('palette:openEntry', entryId),
+  paletteOpenSettings: () => ipcRenderer.invoke('palette:openSettings'),
+  quickPanelStatus: () => ipcRenderer.invoke('quickPanel:status'),
+  quickPanelShow: (mode: 'search' | 'capture') => ipcRenderer.invoke('quickPanel:show', mode),
+  quickPanelSetHotkeys: (hotkeys: { search: string; capture: string }) =>
+    ipcRenderer.invoke('quickPanel:setHotkeys', hotkeys),
+  quickPanelSetPaused: (paused: boolean) => ipcRenderer.invoke('quickPanel:setPaused', paused),
+
   /** 拖拽进来的 File 对象 → 真实磁盘路径（Electron 32+ 必须走 webUtils） */
   pathForFile: (file: File): string => {
     try {
@@ -153,7 +170,12 @@ const api = {
       'updater:status',
       'capture:received',
       'theme:changed',
-      'window:state'
+      'window:state',
+      'palette:show',
+      'quickPanel:status',
+      'app:openEntry',
+      'app:openSettings',
+      'lib:changed'
     ])
     if (!allowed.has(channel)) throw new Error('非法事件：' + channel)
     const listener = (_e: unknown, payload: any): void => cb(payload)

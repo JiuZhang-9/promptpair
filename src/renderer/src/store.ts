@@ -254,6 +254,10 @@ const EMPTY_CFG: AppConfig = {
   startMinimized: false,
   sidebarCollapsed: false,
   rightPanelCollapsed: false,
+  quickPanelEnabled: false,
+  quickPanelHotkey: 'Shift+F5',
+  quickPanelCaptureHotkey: 'Shift+F6',
+  quickPanelCloseOnBlur: true,
   aiEnabled: false,
   aiBaseUrl: '',
   aiApiKey: '',
@@ -398,6 +402,10 @@ export const useStore = create<StoreState>((set, get) => ({
       })
       window.pp.on('capture:received', (p: any) => {
         get().toast(`已采集：${p.title}`, 'ok')
+        void get().refresh()
+      })
+      // 快速面板保存/删除后，主窗口立即同步（面板和主窗口共享主进程的 Library）
+      window.pp.on('lib:changed', () => {
         void get().refresh()
       })
       window.pp.on('updater:status', (s: UpdateStatus) => set({ update: s }))
@@ -1184,7 +1192,10 @@ export function selectEntries(s: StoreState, opts: SelectEntriesOptions = {}): P
       if (!cur || cur.toLowerCase() !== model.trim().toLowerCase()) continue
     }
 
-    if (kind !== 'all') {
+    if (kind === 'text') {
+      // 纯提示词：没有挂任何产物（快速面板录入的条目）
+      if (e.assetIds.length > 0) continue
+    } else if (kind !== 'all') {
       const has = e.assetIds.some((id) => assets.get(id)?.kind === kind)
       if (!has) continue
     }

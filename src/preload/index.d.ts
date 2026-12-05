@@ -16,7 +16,13 @@ import type {
   ModelCapabilities,
   ModelKind,
   ModelPreset,
+  PaletteEntrySummary,
+  PaletteMeta,
+  PaletteSaveInput,
+  PaletteSaveResult,
+  PaletteSearchResult,
   PromptEntry,
+  QuickPanelStatus,
   Tag,
   TagCandidateAssignment,
   TagGroup,
@@ -205,6 +211,31 @@ export interface PpApi {
   winToggleMaximize(): Promise<void>
   winClose(): Promise<void>
   winIsMaximized(): Promise<boolean>
+
+  /* 快速面板（0.18.0） */
+  paletteState(): Promise<{
+    enabled: boolean
+    paused: boolean
+    mode: 'search' | 'capture'
+    closeOnBlur: boolean
+    hotkeys: { search: string; capture: string }
+  }>
+  paletteSearch(q: string): Promise<PaletteSearchResult>
+  paletteMeta(): Promise<PaletteMeta>
+  paletteClipboard(): Promise<string>
+  paletteCopy(entryId: string): Promise<{ ok: boolean; text?: string }>
+  paletteSave(input: PaletteSaveInput, force?: boolean): Promise<PaletteSaveResult>
+  paletteHide(): Promise<void>
+  paletteOpenEntry(entryId: string): Promise<void>
+  paletteOpenSettings(): Promise<void>
+  quickPanelStatus(): Promise<QuickPanelStatus>
+  quickPanelShow(mode: 'search' | 'capture'): Promise<void>
+  quickPanelSetHotkeys(hotkeys: { search: string; capture: string }): Promise<{
+    ok: boolean
+    error?: string
+    status: QuickPanelStatus
+  }>
+  quickPanelSetPaused(paused: boolean): Promise<QuickPanelStatus>
 
   pathForFile(file: File): string
 

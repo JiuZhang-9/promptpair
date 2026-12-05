@@ -271,6 +271,25 @@ export default function App(): React.ReactElement {
     void init()
   }, [init])
 
+  // 快速面板 → 主窗口：打开某条记录 / 跳到快速面板设置
+  useEffect(() => {
+    const offEntry = window.pp.on('app:openEntry', (id: string) => {
+      if (id) useStore.getState().openViewer(id)
+    })
+    const offSettings = window.pp.on('app:openSettings', (payload: any) => {
+      useStore.getState().setPanel('settings')
+      if (payload?.section === 'quick') {
+        window.setTimeout(() => {
+          document.getElementById('set-quick')?.scrollIntoView({ block: 'start' })
+        }, 140)
+      }
+    })
+    return () => {
+      offEntry()
+      offSettings()
+    }
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement
