@@ -35,7 +35,10 @@ import type { Config } from './config'
 
 const PANEL_W = 780
 const PANEL_H = 540
-const WINDOW_PAD = 8
+const WINDOW_PAD = 0
+const MIN_W = 640
+const MIN_H = 420
+const DEFAULT_TOP_RATIO = 0.18
 const DEFAULT_HOTKEYS = { search: 'Shift+F5', capture: 'Shift+F6' }
 
 const MODIFIERS = new Set([
@@ -138,6 +141,10 @@ export class QuickPanel {
     capture: { accel: DEFAULT_HOTKEYS.capture, ok: true }
   }
   private blurTimer: NodeJS.Timeout | null = null
+  private boundsTimer: NodeJS.Timeout | null = null
+  private placing = false
+  private showInFlight = false
+  private showCooldownUntil = 0
 
   constructor(private ctx: QuickPanelCtx) {}
 
@@ -156,6 +163,7 @@ export class QuickPanel {
 
   dispose(): void {
     this.quitting = true
+    this.flushBounds()
     this.unregisterAll()
     if (this.blurTimer) {
       clearTimeout(this.blurTimer)
@@ -254,6 +262,8 @@ export class QuickPanel {
         /* ignore */
       }
     }
+    // 提前把面板加载好（隐藏）：第一次按 Shift+F5 不该再等窗口创建/首屏加载
+    if (enabled) this.ensureWindow()
     this.ctx.syncTray()
     this.pushStatus()
   }
@@ -309,9 +319,12 @@ export class QuickPanel {
     const win = new BrowserWindow({
       width: PANEL_W + WINDOW_PAD * 2,
       height: PANEL_H + WINDOW_PAD * 2,
+      minWidth: MIN_W,
+      minHeight: MIN_H,
       show: false,
       frame: false,
-      resizable: false,
+      resizable: true,
+      thickFrame: true,
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
@@ -333,6 +346,7 @@ export class QuickPanel {
     win.setMenuBarVisibility(false)
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setSkipTaskbar(true)
+    win.setMinimumSize(MIN_W, MIN_H)
 
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (e, url) => {
@@ -358,7 +372,14 @@ export class QuickPanel {
       this.hide()
     })
 
+    win.on('move', () => this.scheduleSaveBounds())
+    win.on('resize', () => this.scheduleSaveBounds())
+
     win.on('closed', () => {
+      if (this.boundsTimer) {
+        clearTimeout(this.boundsTimer)
+        this.boundsTimer = null
+      }
       this.win = null
     })
 
@@ -390,16 +411,91 @@ export class QuickPanel {
     })
   }
 
+  private displayForBounds(b: { x: number; y: number; width: number; height: number }):
+    | Electron.Display
+    | undefined {
+    return screen.getAllDisplays().find((d) => {
+      const a = d.workArea
+      const ox = Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x)
+      const oy = Math.min(b.y + b.height, a.y + a.height) - Math.max(b.y, a.y)
+      return ox >= 100 && oy >= 80
+    })
+  }
+
+  private applyBounds(win: BrowserWindow, b: Electron.Rectangle): void {
+    this.placing = true
+    win.setBounds(b)
+    setTimeout(() => {
+      this.placing = false
+    }, 120)
+  }
+
   private placeWindow(win: BrowserWindow): void {
+    const saved = this.cfg.quickPanelBounds
+    if (saved && saved.width > 0 && saved.height > 0) {
+      const display = this.displayForBounds(saved)
+      if (display) {
+        const area = display.workArea
+        const width = Math.max(MIN_W, Math.min(saved.width, area.width - 16))
+        const height = Math.max(MIN_H, Math.min(saved.height, area.height - 16))
+        const x = Math.max(area.x + 8, Math.min(saved.x, area.x + area.width - width - 8))
+        const y = Math.max(area.y + 8, Math.min(saved.y, area.y + area.height - height - 8))
+        this.applyBounds(win, { x: Math.round(x), y: Math.round(y), width, height })
+        return
+      }
+    }
+
     const point = screen.getCursorScreenPoint()
     const display = screen.getDisplayNearestPoint(point)
     const area = display.workArea
-    const width = Math.min(PANEL_W + WINDOW_PAD * 2, Math.max(420, area.width - 20))
-    const height = Math.min(PANEL_H + WINDOW_PAD * 2, Math.max(360, area.height - 20))
+    const width = Math.min(PANEL_W + WINDOW_PAD * 2, Math.max(MIN_W, area.width - 20))
+    const height = Math.min(PANEL_H + WINDOW_PAD * 2, Math.max(MIN_H, area.height - 20))
     const x = Math.round(area.x + (area.width - width) / 2)
-    const top = Math.round(area.y + Math.max(20, area.height * 0.1))
+    const top = Math.round(area.y + Math.max(36, area.height * DEFAULT_TOP_RATIO))
     const y = Math.round(Math.min(top, area.y + area.height - height - 12))
-    win.setBounds({ x, y, width, height })
+    this.applyBounds(win, { x, y, width, height })
+  }
+
+  private scheduleSaveBounds(): void {
+    if (this.placing || this.quitting) return
+    if (this.boundsTimer) clearTimeout(this.boundsTimer)
+    this.boundsTimer = setTimeout(() => {
+      this.boundsTimer = null
+      this.persistBounds()
+    }, 300)
+  }
+
+  private persistBounds(): void {
+    const win = this.win
+    if (!win || win.isDestroyed()) return
+    const b = win.getBounds()
+    if (!b.width || !b.height) return
+    const prev = this.cfg.quickPanelBounds
+    if (
+      prev &&
+      prev.x === b.x &&
+      prev.y === b.y &&
+      prev.width === b.width &&
+      prev.height === b.height
+    ) {
+      return
+    }
+    this.ctx.cfg.patch({
+      quickPanelBounds: {
+        x: Math.round(b.x),
+        y: Math.round(b.y),
+        width: Math.round(b.width),
+        height: Math.round(b.height)
+      }
+    })
+  }
+
+  private flushBounds(): void {
+    if (this.boundsTimer) {
+      clearTimeout(this.boundsTimer)
+      this.boundsTimer = null
+    }
+    this.persistBounds()
   }
 
   async show(mode: 'search' | 'capture', force = false): Promise<void> {
@@ -414,8 +510,18 @@ export class QuickPanel {
       return
     }
 
+    // 首次呼出还在创建/加载时忽略重复按键，避免第二下把面板又关掉
+    if (this.showInFlight) return
+
     const win = this.ensureWindow()
     if (win.isVisible() && this.mode === mode) {
+      // 可见但没焦点（比如点到别的窗口且关了失焦收起）：先拉回前台，不要误关
+      if (!win.isFocused()) {
+        win.focus()
+        win.moveTop()
+        return
+      }
+      if (Date.now() < this.showCooldownUntil) return
       this.hide()
       return
     }
@@ -423,15 +529,23 @@ export class QuickPanel {
       this.mode = mode
       win.webContents.send('palette:show', { mode })
       win.focus()
+      win.moveTop()
       return
     }
 
     this.mode = mode
-    await this.waitReady(win)
-    this.placeWindow(win)
-    win.show()
-    win.focus()
-    win.webContents.send('palette:show', { mode })
+    this.showInFlight = true
+    try {
+      await this.waitReady(win)
+      this.placeWindow(win)
+      win.show()
+      win.focus()
+      win.moveTop()
+      win.webContents.send('palette:show', { mode })
+      this.showCooldownUntil = Date.now() + 350
+    } finally {
+      this.showInFlight = false
+    }
   }
 
   hide(): void {
@@ -439,7 +553,10 @@ export class QuickPanel {
       clearTimeout(this.blurTimer)
       this.blurTimer = null
     }
-    if (this.win && !this.win.isDestroyed()) this.win.hide()
+    if (this.win && !this.win.isDestroyed()) {
+      this.flushBounds()
+      this.win.hide()
+    }
   }
 
   /* ────────────────────────── 数据 ────────────────────────── */

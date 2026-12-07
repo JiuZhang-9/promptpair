@@ -7490,3 +7490,12 @@ body {
   font-size: 9px;
   color: var(--fg-4);
 }
+.qp-panel-hint {
+  margin: 2px 0 3px;
+  padding: 6px 8px;
+  border: 1px dashed var(--line-2);
+  border-radius: 5px;
+  font-size: 9.5px;
+  line-height: 1.55;
+  color: var(--fg-4);
+}

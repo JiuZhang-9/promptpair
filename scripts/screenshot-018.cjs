@@ -28,8 +28,8 @@ fs.writeFileSync(
       thumbSize: 200,
       galleryLayout: 'grid',
       quickPanelEnabled: true,
-      quickPanelHotkey: 'Shift+F5',
-      quickPanelCaptureHotkey: 'Shift+F6',
+      quickPanelHotkey: 'Alt+F9',
+      quickPanelCaptureHotkey: 'Alt+F10',
       quickPanelCloseOnBlur: true,
       minimizeToTray: true,
       winBounds: { x: 80, y: 60, width: 1440, height: 900 },
@@ -110,7 +110,9 @@ async function main() {
   log("[start] app ready")
   await sleep(2400)
 
-  const mainWin = BrowserWindow.getAllWindows()[0]
+  const mainWin = BrowserWindow.getAllWindows().find((w) =>
+    w.webContents.getURL().includes('index.html')
+  )
   if (!mainWin) {
     log('✗ 没有主窗口')
     app.exit(0)
@@ -119,18 +121,37 @@ async function main() {
   mainWin.setSize(1440, 900)
   await sleep(600)
 
-  log('shortcut Shift+F5 registered:', globalShortcut.isRegistered('Shift+F5'))
-  log('shortcut Shift+F6 registered:', globalShortcut.isRegistered('Shift+F6'))
+  log('shortcut Alt+F9 registered:', globalShortcut.isRegistered('Alt+F9'))
+  log('shortcut Alt+F10 registered:', globalShortcut.isRegistered('Alt+F10'))
 
   const status = await mainWin.webContents.executeJavaScript('window.pp.quickPanelStatus()')
   log('quickPanelStatus:', JSON.stringify(status))
 
-  await mainWin.webContents.executeJavaScript("window.pp.quickPanelShow('search')")
-  await sleep(1200)
-
-  const palette = BrowserWindow.getAllWindows().find(
+  const warmPalette = BrowserWindow.getAllWindows().find(
     (w) => w !== mainWin && w.webContents.getURL().includes('palette.html')
   )
+  log(
+    'warm palette:',
+    JSON.stringify({
+      exists: !!warmPalette,
+      visible: !!warmPalette && warmPalette.isVisible()
+    })
+  )
+
+  const showStart = Date.now()
+  await mainWin.webContents.executeJavaScript("window.pp.quickPanelShow('search')")
+  let palette = warmPalette
+  for (let i = 0; i < 60; i++) {
+    if (palette && palette.isVisible()) break
+    await sleep(20)
+  }
+  log('first show latency:', Date.now() - showStart, 'ms')
+
+  if (!palette) {
+    palette = BrowserWindow.getAllWindows().find(
+      (w) => w !== mainWin && w.webContents.getURL().includes('palette.html')
+    )
+  }
   if (!palette) {
     log('✗ 没有快速面板窗口')
     log(
@@ -141,7 +162,24 @@ async function main() {
     return
   }
   palette.setAlwaysOnTop(true, 'screen-saver')
-  await sleep(700)
+  await sleep(500)
+
+  const panelLook = await palette.webContents.executeJavaScript(`
+    (() => ({
+      drag: getComputedStyle(document.querySelector('.qp-head')).getPropertyValue('-webkit-app-region'),
+      tabDrag: getComputedStyle(document.querySelector('.qp-tabs')).getPropertyValue('-webkit-app-region')
+    }))()
+  `)
+  log('panel look:', JSON.stringify({ ...panelLook, bounds: palette.getBounds(), resizable: palette.isResizable() }))
+
+  // 连按两次不应该把刚打开的面板又关掉
+  await mainWin.webContents.executeJavaScript('window.pp.paletteHide()')
+  await sleep(500)
+  await mainWin.webContents.executeJavaScript("window.pp.quickPanelShow('search')")
+  await mainWin.webContents.executeJavaScript("window.pp.quickPanelShow('search')")
+  await sleep(400)
+  log('double press stays visible:', palette.isVisible())
+  await sleep(300)
 
   const searchInfo = await palette.webContents.executeJavaScript(`
     (() => ({
@@ -154,6 +192,32 @@ async function main() {
   `)
   log('search view:', JSON.stringify(searchInfo))
   await shot(palette, '01-search')
+
+  // 缩放 + 位置/大小记忆
+  const beforeResize = palette.getBounds()
+  palette.setBounds({ x: beforeResize.x, y: beforeResize.y, width: 900, height: 620 })
+  await sleep(700)
+  const cfgAfterResize = await mainWin.webContents.executeJavaScript('window.pp.getConfig()')
+  log(
+    'resize:',
+    JSON.stringify({
+      resizable: palette.isResizable(),
+      size: palette.getSize(),
+      saved: cfgAfterResize.quickPanelBounds
+    })
+  )
+  await mainWin.webContents.executeJavaScript('window.pp.paletteHide()')
+  await sleep(450)
+  await mainWin.webContents.executeJavaScript("window.pp.quickPanelShow('search')")
+  await sleep(550)
+  log('restored bounds:', JSON.stringify(palette.getBounds()))
+  palette.setBounds({
+    x: beforeResize.x,
+    y: beforeResize.y,
+    width: 780,
+    height: 540
+  })
+  await sleep(600)
 
   // 桌面级截图：检查透明窗口/阴影在真实桌面上的效果
   try {
@@ -317,7 +381,7 @@ async function main() {
   const afterRecord = await mainWin.webContents.executeJavaScript('window.pp.quickPanelStatus()')
   log('recording commit:', JSON.stringify(afterRecord))
   const resetRecord = await mainWin.webContents.executeJavaScript(
-    "window.pp.quickPanelSetHotkeys({ search: 'Shift+F5', capture: 'Shift+F6' })"
+    "window.pp.quickPanelSetHotkeys({ search: 'Alt+F9', capture: 'Alt+F10' })"
   )
   log('record reset:', JSON.stringify(resetRecord.ok))
 
@@ -329,7 +393,7 @@ async function main() {
 
   // 改键 / 冲突校验 / 恢复默认
   const rebind = await mainWin.webContents.executeJavaScript(
-    "window.pp.quickPanelSetHotkeys({ search: 'Super+Shift+F7', capture: 'Shift+F6' })"
+    "window.pp.quickPanelSetHotkeys({ search: 'Super+Shift+F7', capture: 'Super+Shift+F8' })"
   )
   log('rebind status:', JSON.stringify(rebind))
   log('Super+Shift+F7 registered:', globalShortcut.isRegistered('Super+Shift+F7'))
@@ -338,7 +402,7 @@ async function main() {
   )
   log('conflict status:', JSON.stringify(conflict))
   const reset = await mainWin.webContents.executeJavaScript(
-    "window.pp.quickPanelSetHotkeys({ search: 'Shift+F5', capture: 'Shift+F6' })"
+    "window.pp.quickPanelSetHotkeys({ search: 'Alt+F9', capture: 'Alt+F10' })"
   )
   log('reset status:', JSON.stringify(reset))
 
@@ -352,7 +416,7 @@ async function main() {
     'disable check:',
     JSON.stringify({
       enabled: disabled.enabled,
-      registered: globalShortcut.isRegistered('Shift+F5'),
+      registered: globalShortcut.isRegistered('Alt+F9'),
       paletteVisible: !palette.isDestroyed() && palette.isVisible()
     })
   )
@@ -365,7 +429,7 @@ async function main() {
     'reenable check:',
     JSON.stringify({
       enabled: reenabled.enabled,
-      registered: globalShortcut.isRegistered('Shift+F5')
+      registered: globalShortcut.isRegistered('Alt+F9')
     })
   )
 

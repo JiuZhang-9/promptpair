@@ -295,6 +295,10 @@ export default function QuickPanelSettings(): React.ReactElement {
         <Toggle label="" checked={enabled} onChange={(v) => toggleEnabled(v)} />
       </Row>
 
+      <div className="qp-panel-hint">
+        拖动面板顶栏可以移动，拖边缘可以缩放；位置和大小会自动记住。
+      </div>
+
       <Row label="取用快捷键" desc="呼出搜索面板；选中后 Enter 复制，回到当前软件 Ctrl+V">
         <div className={'qp-hk-ctl' + (recording === 'search' ? ' rec' : '')}>
           <div className="qp-hk-keys">

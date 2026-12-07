@@ -22,7 +22,7 @@ body.qp-body {
 
 .qp-wrap {
   height: 100%;
-  padding: 8px;
+  padding: 0;
 }
 
 .qp-panel {
@@ -974,4 +974,27 @@ body.qp-body {
   .qp-cap-grid {
     grid-template-columns: 1fr 220px;
   }
+}
+
+/* 顶栏可拖动移动窗口；交互控件不参与拖动 */
+.qp-head {
+  -webkit-app-region: drag;
+  cursor: grab;
+}
+
+.qp-head:active {
+  cursor: grabbing;
+}
+
+.qp-tabs,
+.qp-tabs *,
+.qp-head-right,
+.qp-head-right *,
+.qp-head button {
+  -webkit-app-region: no-drag;
+}
+
+.qp-tabs,
+.qp-head button {
+  cursor: pointer;
 }

@@ -312,6 +312,8 @@ export interface AppConfig {
   quickPanelCaptureHotkey: string
   /** 面板失焦自动收起 */
   quickPanelCloseOnBlur: boolean
+  /** 上次拖动/缩放后的面板位置与大小（DIP） */
+  quickPanelBounds?: WindowBounds
   /** 最近一次「整个库」全量分享包的基线，用于增量导出 */
   packBaseExportedAt?: string
   packBasePackId?: string
