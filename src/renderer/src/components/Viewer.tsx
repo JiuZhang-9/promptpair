@@ -8,8 +8,8 @@ import {
   thumbUrl,
   useStore
 } from '../store'
-import { copyVariants, isMjEntry } from '../copyVariants'
-import { withSyncedCodes } from '../mjParams'
+import { copyVariants, isMjEntry } from '../../../shared/copyVariants'
+import { withSyncedCodes } from '../../../shared/mjParams'
 import { relatedEntries } from '../related'
 import { capabilitiesOf, taskLabel } from '../../../shared/modes'
 import { Icon, Stars, copyText, formatBytes, formatDate, formatDuration } from './ui'

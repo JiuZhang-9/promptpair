@@ -14,7 +14,7 @@ import ModelManager from './components/ModelManager'
 import SettingsPanel from './components/SettingsPanel'
 import ShortcutsHelp from './components/ShortcutsHelp'
 import { Icon, Modal, copyText } from './components/ui'
-import { copyVariants } from './copyVariants'
+import { copyVariants } from '../../shared/copyVariants'
 
 function allTextForEntry(entry: PromptEntry): string {
   const rows: [string, string][] = []

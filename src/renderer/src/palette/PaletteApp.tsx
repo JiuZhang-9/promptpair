@@ -5,8 +5,50 @@ import type {
   PaletteMeta,
   PaletteSearchResult
 } from '../../../shared/types'
+import type { PaletteCopyVariantId } from '../../../shared/copyVariants'
 
 type Mode = 'search' | 'capture'
+
+type Variant = { id: PaletteCopyVariantId; label: string }
+
+/** 面板里能选的复制档位：普通条目只有完整信息 / 仅提示词 */
+function variantsOf(e: PaletteEntrySummary): Variant[] {
+  const list: Variant[] = [
+    { id: 'full', label: '完整信息' },
+    { id: 'prompt', label: '仅提示词' }
+  ]
+  if (e.mj) {
+    list.push(
+      { id: 'promptParams', label: '提示词+参数' },
+      { id: 'mjParams', label: '仅参数' },
+      { id: 'codeParams', label: '风格码+参数' }
+    )
+  }
+  return list
+}
+
+/** 与主进程 copyVariants 的拼法一致；这里只做显示与前端选择 */
+function variantText(e: PaletteEntrySummary, id: PaletteCopyVariantId): string {
+  const params = (e.params || '').trim()
+  const codes = (e.codes || '').trim()
+  const positive = (e.positive || '').trim()
+  const negative = (e.negative || '').trim()
+  const full = positive + (negative ? '\n\nNegative: ' + negative : '') + (params ? '\n\n' + params : '')
+  const rest = codes && params ? params.split(codes).join(' ').replace(/\s+/g, ' ').trim() : params
+  switch (id) {
+    case 'prompt':
+      return positive
+    case 'promptParams':
+      return [positive, params].filter(Boolean).join(' ').trim()
+    case 'mjParams':
+      return params || positive
+    case 'codeParams':
+      return codes ? [codes, rest].filter(Boolean).join(' ').trim() : positive
+    case 'full':
+    default:
+      return full.trim() || positive
+  }
+}
 
 interface Draft {
   text: string
@@ -97,6 +139,8 @@ export default function PaletteApp(): React.ReactElement {
   const [success, setSuccess] = useState<string | null>(null)
   const [toast, setToast] = useState<{ text: string; kind: 'ok' | 'err' | 'info' } | null>(null)
   const [hotkeys, setHotkeys] = useState({ search: 'Shift+F5', capture: 'Shift+F6' })
+  const [autoPaste, setAutoPaste] = useState(true)
+  const [copyVariant, setCopyVariant] = useState<PaletteCopyVariantId>('full')
   const searchRef = useRef<HTMLInputElement>(null)
   const capRef = useRef<HTMLTextAreaElement>(null)
   const prefillRef = useRef(true)
@@ -105,6 +149,10 @@ export default function PaletteApp(): React.ReactElement {
 
   const visible = useMemo(() => groups.flatMap((g) => g.items), [groups])
   const current = visible[selected]
+  const variants = current ? variantsOf(current) : []
+  const variant: PaletteCopyVariantId = variants.some((v) => v.id === copyVariant)
+    ? copyVariant
+    : 'full'
 
   const showToast = (text: string, kind: 'ok' | 'err' | 'info' = 'info'): void => {
     setToast({ text, kind })
@@ -121,6 +169,7 @@ export default function PaletteApp(): React.ReactElement {
         setMode(state.mode)
         setMeta(m)
         setHotkeys(state.hotkeys)
+        setAutoPaste(state.autoPaste !== false)
       } catch {
         /* ignore */
       }
@@ -130,6 +179,7 @@ export default function PaletteApp(): React.ReactElement {
       setMode(next)
       setQuery('')
       setSelected(0)
+      setCopyVariant('full')
       setDuplicate(null)
       setToast(null)
       setSuccess(null)
@@ -228,7 +278,7 @@ export default function PaletteApp(): React.ReactElement {
         }
         if (e.key === 'Enter') {
           e.preventDefault()
-          void copyCurrent()
+          void copyCurrent(e.ctrlKey || e.metaKey)
           return
         }
         if (e.key === 'Tab' && !e.shiftKey) {
@@ -244,12 +294,25 @@ export default function PaletteApp(): React.ReactElement {
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [mode, visible, selected, draft])
+  }, [mode, visible, selected, draft, copyVariant, autoPaste])
 
-  const copyCurrent = async (): Promise<void> => {
+  const copyCurrent = async (fill = false): Promise<void> => {
     const entry = visible[selected]
     if (!entry) return
-    const r = await window.pp.paletteCopy(entry.id)
+    const v = variantsOf(entry).some((x) => x.id === copyVariant) ? copyVariant : 'full'
+    if (fill && autoPaste) {
+      const r = await window.pp.paletteFill(entry.id, v)
+      if (!r.ok) {
+        showToast('填入失败，已尝试复制', 'err')
+        return
+      }
+      showToast(
+        r.pasted ? '已发送 Ctrl+V · 没填入就手动粘贴' : '已复制 · 回到当前软件按 Ctrl+V',
+        r.pasted ? 'info' : 'ok'
+      )
+      return
+    }
+    const r = await window.pp.paletteCopy(entry.id, v)
     if (!r.ok) {
       showToast('复制失败', 'err')
       return
@@ -342,7 +405,9 @@ export default function PaletteApp(): React.ReactElement {
 
   const isSearch = mode === 'search'
   const footer = isSearch
-    ? '↑↓ 选择 · Enter 复制 · Tab 录入 · Esc 关闭'
+    ? '↑↓ 选择 · Enter 复制' +
+      (autoPaste ? ' · Ctrl+Enter 填入' : '') +
+      ' · Tab 录入 · Esc 关闭'
     : 'Ctrl+Enter 保存 · Ctrl+Tab 回取用 · Esc 收起（保留草稿）'
 
   return (
@@ -515,6 +580,24 @@ export default function PaletteApp(): React.ReactElement {
                         </span>
                       ))}
                     </div>
+                    <div className="qp-variants">
+                      <div className="qp-variants-label">
+                        复制内容
+                        <span>{variantText(current, variant).length} 字</span>
+                      </div>
+                      <div className="qp-variant-row">
+                        {variants.map((v) => (
+                          <button
+                            key={v.id}
+                            type="button"
+                            className={'qp-vchip' + (v.id === variant ? ' on' : '')}
+                            onClick={() => setCopyVariant(v.id)}
+                          >
+                            {v.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="qp-pv-meta">
                       {current.collection || '未归集合'}
                       {current.model ? ' · ' + current.model : ''}
@@ -524,8 +607,24 @@ export default function PaletteApp(): React.ReactElement {
                     <div className="qp-pv-actions">
                       <button type="button" className="qp-btn primary" onClick={() => void copyCurrent()}>
                         复制
+                        <span className="qp-btn-key">Enter</span>
                       </button>
-                      <span className="qp-pv-hint">Enter</span>
+                      {autoPaste ? (
+                        <button
+                          type="button"
+                          className="qp-btn fill"
+                          title="隐藏面板，在当前输入框模拟 Ctrl+V；不保证所有软件接受"
+                          onClick={() => void copyCurrent(true)}
+                        >
+                          填入
+                          <span className="qp-btn-key">Ctrl+↵</span>
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="qp-pv-hint">
+                      {autoPaste
+                        ? '填入 = 隐藏面板后模拟 Ctrl+V；失败时内容仍在剪贴板'
+                        : 'Enter 复制，回到当前软件 Ctrl+V'}
                     </div>
                   </>
                 ) : (

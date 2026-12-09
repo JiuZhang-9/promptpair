@@ -566,6 +566,67 @@ body.qp-body {
   color: var(--fg-4);
 }
 
+/* 0.20.0：复制档位与填入 */
+.qp-variants {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+
+.qp-variants-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 5px;
+  color: var(--fg-4);
+  font-size: 9px;
+}
+
+.qp-variant-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.qp-vchip {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--fg-3);
+  font-size: 9.5px;
+}
+
+.qp-vchip:hover {
+  color: var(--fg);
+  border-color: var(--line-3);
+  background: var(--surface-2);
+}
+
+.qp-vchip.on {
+  background: var(--invert);
+  border-color: transparent;
+  color: var(--invert-fg);
+  font-weight: 600;
+}
+
+.qp-pv-actions .qp-btn {
+  flex: 1;
+}
+
+.qp-btn.fill {
+  background: rgba(122, 162, 255, 0.1);
+  border-color: rgba(122, 162, 255, 0.4);
+  color: #9db9ff;
+  font-weight: 600;
+}
+
+.qp-btn.fill:hover {
+  background: rgba(122, 162, 255, 0.17);
+  color: #b9cbff;
+}
+
 .qp-pv-actions {
   margin-top: auto;
   padding-top: 8px;
@@ -576,8 +637,11 @@ body.qp-body {
 }
 
 .qp-pv-hint {
-  font: 8.5px/1 ui-monospace, Consolas, monospace;
+  margin-top: 5px;
   color: var(--fg-4);
+  font-size: 8.5px;
+  line-height: 1.5;
+  text-align: center;
 }
 
 /* ───────────── 录入 ───────────── */

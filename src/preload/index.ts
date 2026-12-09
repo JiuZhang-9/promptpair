@@ -144,7 +144,14 @@ const api = {
   paletteSearch: (q: string) => ipcRenderer.invoke('palette:search', q),
   paletteMeta: () => ipcRenderer.invoke('palette:meta'),
   paletteClipboard: () => ipcRenderer.invoke('palette:readClipboard') as Promise<string>,
-  paletteCopy: (entryId: string) => ipcRenderer.invoke('palette:copy', entryId),
+  paletteCopy: (entryId: string, variantId?: string) =>
+    ipcRenderer.invoke('palette:copy', entryId, variantId),
+  paletteFill: (entryId: string, variantId?: string) =>
+    ipcRenderer.invoke('palette:fill', entryId, variantId) as Promise<{
+      ok: boolean
+      text?: string
+      pasted: boolean
+    }>,
   paletteSave: (input: unknown, force?: boolean) =>
     ipcRenderer.invoke('palette:save', input, force),
   paletteHide: () => ipcRenderer.invoke('palette:hide'),

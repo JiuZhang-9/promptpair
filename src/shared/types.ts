@@ -314,6 +314,8 @@ export interface AppConfig {
   quickPanelCaptureHotkey: string
   /** 面板失焦自动收起 */
   quickPanelCloseOnBlur: boolean
+  /** 快速面板「填入」：隐藏面板后模拟 Ctrl+V 把内容打进当前输入框（实验） */
+  quickPanelAutoPaste: boolean
   /** 上次拖动/缩放后的面板位置与大小（DIP） */
   quickPanelBounds?: WindowBounds
   /** 最近一次「整个库」全量分享包的基线，用于增量导出 */
@@ -460,6 +462,12 @@ export interface PaletteEntrySummary {
   useCount: number
   lastUsedAt?: string
   updatedAt: string
+  /** 是否 MJ 条目：决定面板显示哪些复制档位 */
+  mj: boolean
+  /** MJ 参数串（优先原始串）；普通条目为空 */
+  params: string
+  /** 风格码段（--sref / --profile） */
+  codes: string
   /** 首个产物；纯提示词条目为空 */
   assetId?: Id
   assetKind?: AssetKind

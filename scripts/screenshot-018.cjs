@@ -237,6 +237,13 @@ async function main() {
   const selectedText = await palette.webContents.executeJavaScript(
     "document.querySelector('.qp-pv-prompt')?.textContent || ''"
   )
+  // 0.20.0 默认档位是「完整信息」；这里先切回「仅提示词」，保持原有断言
+  await palette.webContents.executeJavaScript(`(() => {
+    const chip = [...document.querySelectorAll('.qp-vchip')].find(b => b.textContent.includes('仅提示词'))
+    chip?.click()
+    return !!chip
+  })()`)
+  await sleep(300)
   await palette.webContents.executeJavaScript(`
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   `)

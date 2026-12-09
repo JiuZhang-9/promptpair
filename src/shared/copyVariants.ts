@@ -13,10 +13,13 @@
  * MJ 条目判定：params.model 为 Midjourney，或带有上述 MJ 专有字段。
  * 普通条目的 note 是用户笔记，不参与拼接。
  */
-import type { PromptEntry } from '../../shared/types'
+import type { PromptEntry } from './types'
 import { buildCodes, buildParamString, hasMjParams } from './mjParams'
 
 export type CopyVariantId = 'prompt' | 'promptParams' | 'mjParams' | 'codeParams'
+
+/** 快速面板额外多一档「完整信息」：提示词 + 负向 + 参数（不参与卡片四档） */
+export type PaletteCopyVariantId = CopyVariantId | 'full'
 
 export interface CopyVariant {
   id: CopyVariantId
@@ -78,6 +81,15 @@ export function copyVariants(entry: Copyable): CopyVariant[] {
       disabled: !codeParams
     }
   ]
+}
+
+/** 完整信息：提示词 + 负向 + 参数段（MJ 为参数串，普通条目为空） */
+export function fullCopyText(entry: Copyable): string {
+  const all = copyVariants(entry)
+  const prompt = all[0].text.trim()
+  const negative = (entry.negative ?? '').trim()
+  const params = (all.find((v) => v.id === 'mjParams')?.text ?? '').trim()
+  return [prompt, negative ? 'Negative: ' + negative : '', params].filter(Boolean).join('\n\n')
 }
 
 /** 按变体 id 取文本；disabled 变体回退到提示词 */

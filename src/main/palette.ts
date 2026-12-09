@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 import {
   app,
   BrowserWindow,
@@ -21,6 +22,14 @@ import type {
 } from '../shared/types'
 import type { Library } from './library'
 import type { Config } from './config'
+import {
+  copyVariants,
+  fullCopyText,
+  isMjEntry,
+  type CopyVariantId,
+  type PaletteCopyVariantId
+} from '../shared/copyVariants'
+import { buildCodes } from '../shared/mjParams'
 
 /**
  * 全局快速面板（0.18.0 · 方案 A）
@@ -571,6 +580,11 @@ export class QuickPanel {
       ? this.ctx.lib.data.collections.find((c) => c.id === e.collectionIds[0])
       : undefined
     const asset = e.assetIds.length ? this.ctx.lib.getAsset(e.assetIds[0]) : undefined
+    const variants = copyVariants(e)
+    const textOf = (id: CopyVariantId): string => {
+      const v = variants.find((x) => x.id === id)
+      return v && !v.disabled ? v.text : ''
+    }
     return {
       id: e.id,
       title: e.title || '未命名',
@@ -585,7 +599,10 @@ export class QuickPanel {
       updatedAt: e.updatedAt,
       assetId: asset?.id,
       assetKind: asset?.kind,
-      textOnly: !asset
+      textOnly: !asset,
+      mj: isMjEntry(e),
+      params: textOf('mjParams'),
+      codes: buildCodes((e.params?.extra ?? {}) as Record<string, string>)
     }
   }
 
@@ -696,14 +713,57 @@ export class QuickPanel {
     }
   }
 
-  copy(entryId: string): { ok: boolean; text?: string } {
+  /**
+   * 取用一条提示词。variantId 省略时取「仅提示词」；
+   * 传入 disabled 的档位时回退到仅提示词。
+   */
+  copy(entryId: string, variantId?: PaletteCopyVariantId): { ok: boolean; text?: string } {
     const entry = this.ctx.lib.getEntry(entryId)
     if (!entry) return { ok: false }
-    clipboard.writeText(entry.positive || '')
+    const variants = copyVariants(entry)
+    const chosen = variants.find((v) => v.id === variantId) || variants[0]
+    const text = variantId === 'full' ? fullCopyText(entry) : chosen.disabled ? variants[0].text : chosen.text
+    clipboard.writeText(text || '')
     entry.useCount = (entry.useCount || 0) + 1
     entry.lastUsedAt = nowIso()
     this.ctx.lib.touch()
-    return { ok: true, text: entry.positive || '' }
+    return { ok: true, text: text || '' }
+  }
+
+  /**
+   * 填入：复制到剪贴板 → 隐藏面板 → 让焦点回到上一个窗口 → 模拟 Ctrl+V。
+   *
+   * 跨应用输入没有 Electron API，只能借助 PowerShell 的 SendKeys；
+   * 不保证每个软件接受（管理员权限窗口 / UIPI 会拒绝）。失败时剪贴板里仍有内容，
+   * 用户可以手动 Ctrl+V。这里不等待 PowerShell 结果，避免卡住面板。
+   */
+  fill(
+    entryId: string,
+    variantId?: PaletteCopyVariantId
+  ): { ok: boolean; text?: string; pasted: boolean } {
+    const r = this.copy(entryId, variantId)
+    if (!r.ok) return { ok: false, pasted: false }
+    if (!this.cfg.quickPanelAutoPaste || process.platform !== 'win32') {
+      return { ...r, pasted: false }
+    }
+    this.hide()
+    setTimeout(() => {
+      try {
+        const script =
+          "Add-Type -AssemblyName System.Windows.Forms;" +
+          'Start-Sleep -Milliseconds 160;' +
+          "[System.Windows.Forms.SendKeys]::SendWait('^v')"
+        const child = spawn(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
+          { windowsHide: true, detached: true, stdio: 'ignore' }
+        )
+        child.unref()
+      } catch {
+        /* 失败就保留剪贴板，让用户手动粘贴 */
+      }
+    }, 180)
+    return { ...r, pasted: true }
   }
 
   save(input: PaletteSaveInput, force?: boolean): PaletteSaveResult {
@@ -760,6 +820,7 @@ export class QuickPanel {
     paused: boolean
     mode: 'search' | 'capture'
     closeOnBlur: boolean
+    autoPaste: boolean
     hotkeys: { search: string; capture: string }
   } {
     return {
@@ -767,6 +828,7 @@ export class QuickPanel {
       paused: this.paused,
       mode: this.mode,
       closeOnBlur: !!this.cfg.quickPanelCloseOnBlur,
+      autoPaste: !!this.cfg.quickPanelAutoPaste,
       hotkeys: {
         search: this.cfg.quickPanelHotkey || DEFAULT_HOTKEYS.search,
         capture: this.cfg.quickPanelCaptureHotkey || DEFAULT_HOTKEYS.capture
@@ -781,7 +843,12 @@ export function registerPaletteIpc(qp: QuickPanel): void {
   ipcMain.handle('palette:search', (_e, q: string) => qp.search(q))
   ipcMain.handle('palette:meta', () => qp.meta())
   ipcMain.handle('palette:readClipboard', () => qp.readClipboard())
-  ipcMain.handle('palette:copy', (_e, id: string) => qp.copy(id))
+  ipcMain.handle('palette:copy', (_e, id: string, variantId?: PaletteCopyVariantId) =>
+    qp.copy(id, variantId)
+  )
+  ipcMain.handle('palette:fill', (_e, id: string, variantId?: PaletteCopyVariantId) =>
+    qp.fill(id, variantId)
+  )
   ipcMain.handle('palette:save', (_e, input: PaletteSaveInput, force?: boolean) =>
     qp.save(input, force)
   )

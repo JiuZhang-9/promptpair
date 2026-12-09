@@ -22,6 +22,7 @@ const DEFAULTS: Omit<AppConfig, 'libraryPath'> = {
   quickPanelHotkey: 'Shift+F5',
   quickPanelCaptureHotkey: 'Shift+F6',
   quickPanelCloseOnBlur: true,
+  quickPanelAutoPaste: true,
   packBaseExportedAt: '',
   packBasePackId: '',
   packBaseLibraryId: '',

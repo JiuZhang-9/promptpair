@@ -258,6 +258,7 @@ const EMPTY_CFG: AppConfig = {
   quickPanelHotkey: 'Shift+F5',
   quickPanelCaptureHotkey: 'Shift+F6',
   quickPanelCloseOnBlur: true,
+  quickPanelAutoPaste: true,
   aiEnabled: false,
   aiBaseUrl: '',
   aiApiKey: '',

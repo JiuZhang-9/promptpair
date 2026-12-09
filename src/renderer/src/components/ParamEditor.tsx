@@ -8,7 +8,7 @@ import {
   paramLabel,
   parseParamString,
   withSyncedCodes
-} from '../mjParams'
+} from '../../../shared/mjParams'
 import { useStore } from '../store'
 import { Icon } from './ui'
 

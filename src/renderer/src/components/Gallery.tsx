@@ -11,7 +11,7 @@ import {
   groupMap
 } from '../store'
 import { parseQuery } from '../query'
-import { copyVariants, isMjEntry, variantText, type CopyVariant } from '../copyVariants'
+import { copyVariants, isMjEntry, variantText, type CopyVariant } from '../../../shared/copyVariants'
 import { taskLabel } from '../../../shared/modes'
 import { Empty, Icon, Stars, copyText, formatClock } from './ui'
 

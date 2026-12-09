@@ -405,6 +405,17 @@ export default function QuickPanelSettings(): React.ReactElement {
         />
       </Row>
 
+      <Row
+        label="填入当前输入框（实验）"
+        desc="隐藏面板后模拟 Ctrl+V；部分管理员权限窗口不接受，失败时内容仍在剪贴板"
+      >
+        <Toggle
+          label=""
+          checked={config.quickPanelAutoPaste !== false}
+          onChange={(v) => void applyConfig({ quickPanelAutoPaste: v })}
+        />
+      </Row>
+
       <Row label="失焦自动收起" desc="点击面板外面时隐藏；录入草稿会保留">
         <Toggle
           label=""

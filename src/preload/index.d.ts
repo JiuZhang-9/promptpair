@@ -31,6 +31,7 @@ import type {
   SavedView,
   UpdateStatus
 } from '../shared/types'
+import type { PaletteCopyVariantId } from '../shared/copyVariants'
 
 export interface LibrarySnapshot {
   data: LibraryData
@@ -224,12 +225,20 @@ export interface PpApi {
     paused: boolean
     mode: 'search' | 'capture'
     closeOnBlur: boolean
+    autoPaste: boolean
     hotkeys: { search: string; capture: string }
   }>
   paletteSearch(q: string): Promise<PaletteSearchResult>
   paletteMeta(): Promise<PaletteMeta>
   paletteClipboard(): Promise<string>
-  paletteCopy(entryId: string): Promise<{ ok: boolean; text?: string }>
+  paletteCopy(
+    entryId: string,
+    variantId?: PaletteCopyVariantId
+  ): Promise<{ ok: boolean; text?: string }>
+  paletteFill(
+    entryId: string,
+    variantId?: PaletteCopyVariantId
+  ): Promise<{ ok: boolean; text?: string; pasted: boolean }>
   paletteSave(input: PaletteSaveInput, force?: boolean): Promise<PaletteSaveResult>
   paletteHide(): Promise<void>
   paletteOpenEntry(entryId: string): Promise<void>
