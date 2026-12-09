@@ -1,4 +1,5 @@
 import path from 'node:path'
+import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import {
   app,
@@ -564,6 +565,15 @@ export class QuickPanel {
     }
     if (this.win && !this.win.isDestroyed()) {
       this.flushBounds()
+      // 先 blur 再 hide：Windows 才会把焦点还给上一个窗口。
+      // 直接 hide 时前台窗口仍是面板自己，随后的 SendKeys 会打空。
+      if (this.win.isVisible()) {
+        try {
+          this.win.blur()
+        } catch {
+          /* ignore */
+        }
+      }
       this.win.hide()
     }
   }
@@ -749,15 +759,26 @@ export class QuickPanel {
     this.hide()
     setTimeout(() => {
       try {
-        const script =
-          "Add-Type -AssemblyName System.Windows.Forms;" +
-          'Start-Sleep -Milliseconds 160;' +
-          "[System.Windows.Forms.SendKeys]::SendWait('^v')"
-        const child = spawn(
-          'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
-          { windowsHide: true, detached: true, stdio: 'ignore' }
-        )
+        // 用 wscript 而不是 powershell：powershell 启动时会带一个控制台窗口，
+        // 可能把前台抢走，SendKeys 就打不到目标输入框了。wscript 无窗口。
+        const vbs = path.join(app.getPath('temp'), 'promptpair-paste.vbs')
+        if (!fs.existsSync(vbs)) {
+          fs.writeFileSync(
+            vbs,
+            [
+              'WScript.Sleep 120',
+              'Set sh = CreateObject("WScript.Shell")',
+              'sh.SendKeys "^v"',
+              ''
+            ].join('\r\n'),
+            'utf8'
+          )
+        }
+        const child = spawn('wscript.exe', [vbs], {
+          windowsHide: true,
+          detached: true,
+          stdio: 'ignore'
+        })
         child.unref()
       } catch {
         /* 失败就保留剪贴板，让用户手动粘贴 */

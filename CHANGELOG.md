@@ -23,6 +23,20 @@
 
 ---
 
+## [0.20.1] - 2026-12-10
+
+### 修复
+
+- **快速面板「填入」可能不生效**：0.20.0 隐藏面板后前台仍是面板自己，且 PowerShell 启动时带出的控制台会抢焦点，`Ctrl+V` 会打空。现在隐藏前先把焦点交还给上一个窗口，并改用无窗口的 `wscript` 发送按键；用本地 WinForms 文本框实测，目标窗口能收到完整提示词和 `--sref` 参数
+
+### 开发
+
+- `QuickPanel.hide()` 在 `hide()` 前调用 `blur()`，让 Windows 恢复上一个前台窗口
+- `fill()` 用 `wscript.exe` + 临时 VBS 代替 `powershell.exe` SendKeys；脚本为静态字符串，不拼接用户输入
+- 验收：新增 `scripts/verify-fill.cjs` + `scripts/fill-target.ps1`（真实 WinForms 文本框）验证填入；`verify-019`、`verify-020`、`typecheck`、`build` 通过
+
+---
+
 ## [0.20.0] - 2026-12-10
 
 ### 新增
