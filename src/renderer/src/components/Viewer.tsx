@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { ModelKind, PromptParams } from '../../../shared/types'
+import type { ColorAnalysis, ModelKind, PromptParams } from '../../../shared/types'
 import {
   assetMap,
   mediaUrl,
@@ -10,6 +10,7 @@ import {
 } from '../store'
 import { copyVariants, isMjEntry } from '../copyVariants'
 import { withSyncedCodes } from '../mjParams'
+import { relatedEntries } from '../related'
 import { capabilitiesOf, taskLabel } from '../../../shared/modes'
 import { Icon, Stars, copyText, formatBytes, formatDate, formatDuration } from './ui'
 import ModelPicker from './ModelPicker'
@@ -34,6 +35,179 @@ interface MenuPos {
   y: number
 }
 
+/* ── 右栏折叠区（0.19.0） ── */
+function FoldSection({
+  id,
+  title,
+  summary,
+  open,
+  onToggle,
+  actions,
+  children
+}: {
+  id: string
+  title: string
+  summary?: string
+  open: boolean
+  onToggle: (id: string) => void
+  actions?: React.ReactNode
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <section className={'v-sec v-fold' + (open ? ' open' : '')}>
+      <div className="v-fold-head">
+        <button
+          type="button"
+          className="v-fold-btn"
+          aria-expanded={open}
+          onClick={() => onToggle(id)}
+        >
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={13} />
+          <h4>{title}</h4>
+          {summary ? <span className="v-fold-sum">{summary}</span> : null}
+        </button>
+        {actions ? <div className="v-fold-actions">{actions}</div> : null}
+      </div>
+      {open ? <div className="v-fold-body">{children}</div> : null}
+    </section>
+  )
+}
+
+/* ── 配色分析 / LUT（0.19.0） ── */
+function ColorPanel({
+  assetId,
+  title,
+  onCopy,
+  onToast
+}: {
+  assetId: string
+  title: string
+  onCopy: (
+    text: string,
+    label: string,
+    key: string,
+    e?: React.MouseEvent
+  ) => Promise<void>
+  onToast: (text: string, kind?: 'ok' | 'err' | 'info') => void
+}): React.ReactElement {
+  const [data, setData] = useState<ColorAnalysis | null>(null)
+  const [phase, setPhase] = useState<'loading' | 'ok' | 'err'>('loading')
+  const [error, setError] = useState('')
+  const [exporting, setExporting] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    setPhase('loading')
+    setData(null)
+    setError('')
+    window.pp
+      .analyzeAsset(assetId)
+      .then((r) => {
+        if (!alive) return
+        setData(r)
+        setPhase('ok')
+      })
+      .catch((e) => {
+        if (!alive) return
+        setError(errText(e))
+        setPhase('err')
+      })
+    return () => {
+      alive = false
+    }
+  }, [assetId])
+
+  if (phase === 'loading') {
+    return <div className="v-palette-note">正在分析这张图的配色…</div>
+  }
+  if (phase === 'err' || !data) {
+    return <div className="v-palette-note">分析失败：{error || '没有可用的像素'}</div>
+  }
+
+  const rows: { label: string; value: number; text: string; cls: string }[] = [
+    { label: '明度', value: data.stats.l, text: data.stats.l + '%', cls: '' },
+    { label: '饱和度', value: data.stats.chroma, text: data.stats.chroma + '%', cls: '' },
+    {
+      label: '冷暖',
+      value: Math.abs(data.stats.warm),
+      text: Math.abs(data.stats.warm) + (data.stats.warm >= 0 ? ' 暖' : ' 冷'),
+      cls: data.stats.warm >= 0 ? 'warm' : 'cool'
+    },
+    { label: '对比度', value: data.stats.contrast, text: data.stats.contrast + '%', cls: '' }
+  ]
+
+  const exportLut = async (): Promise<void> => {
+    setExporting(true)
+    try {
+      const r = await window.pp.exportAssetLut(assetId, title)
+      onToast(r ? '已导出 LUT：' + r.path : '已取消', r ? 'ok' : 'info')
+    } catch (e) {
+      onToast('导出 LUT 失败：' + errText(e), 'err')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  return (
+    <div className="v-palette">
+      <div className="v-swatches">
+        {data.colors.map((c) => (
+          <button
+            key={c.hex}
+            type="button"
+            className="v-swatch"
+            style={{ background: c.hex }}
+            title={`${c.hex} · ${Math.round(c.weight * 100)}% · 点击复制`}
+            onClick={(e) => void onCopy(c.hex, '已复制 ' + c.hex, 'sw:' + c.hex, e)}
+          >
+            <span>{c.hex.replace('#', '')}</span>
+          </button>
+        ))}
+      </div>
+      <div className="v-stat-list">
+        {rows.map((r) => (
+          <div className="v-stat" key={r.label}>
+            <span>{r.label}</span>
+            <span className="v-stat-bar">
+              <i className={r.cls} style={{ width: Math.min(100, r.value) + '%' }} />
+            </span>
+            <b>{r.text}</b>
+          </div>
+        ))}
+      </div>
+      <div className="v-palette-actions">
+        <button
+          type="button"
+          className="copy-btn"
+          onClick={(e) =>
+            void onCopy(
+              data.colors.map((c) => c.hex).join(', '),
+              '已复制全部色值',
+              'paletteAll',
+              e
+            )
+          }
+        >
+          <Icon name="copy" size={12} /> 复制全部色值
+        </button>
+        <button
+          type="button"
+          className="copy-btn"
+          disabled={exporting}
+          onClick={() => void exportLut()}
+        >
+          <Icon name="download" size={12} /> {exporting ? '导出中…' : '导出 LUT (.cube)'}
+        </button>
+      </div>
+      <div className="v-palette-note">
+        {data.source === 'thumb' ? '按视频封面帧分析' : '按原图分析'} · 33³ 立方 LUT
+        <br />
+        LUT 由这张图的明度 / 色彩统计生成，用于把别的画面推向这个色调，不是还原原始 LUT。
+      </div>
+    </div>
+  )
+}
+
 export default function Viewer(): React.ReactElement | null {
   const viewerId = useStore((s) => s.viewerId)
   const viewerIds = useStore((s) => s.viewerIds)
@@ -53,6 +227,25 @@ export default function Viewer(): React.ReactElement | null {
   const toast = useStore((s) => s.toast)
   const refresh = useStore((s) => s.refresh)
   const activeTagIds = useStore((s) => s.tagIds)
+  const applyConfig = useStore((s) => s.applyConfig)
+  const cfgPaneWidth = useStore((s) => s.config.viewerPaneWidth)
+
+  const paneMax = (): number =>
+    Math.max(360, Math.min(760, window.innerWidth - 36 - 460))
+  const [paneW, setPaneW] = useState(() => clamp(cfgPaneWidth ?? 480, 360, paneMax()))
+  const paneDragRef = useRef(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [openSec, setOpenSec] = useState<Record<string, boolean>>({
+    prompt: true,
+    related: true,
+    meta: false,
+    params: false,
+    note: false,
+    files: false,
+    palette: false
+  })
+  const toggleSec = (id: string): void =>
+    setOpenSec((s) => ({ ...s, [id]: !s[id] }))
 
   const entry = useMemo(
     () => (viewerId ? data.entries.find((e) => e.id === viewerId) : undefined),
@@ -60,6 +253,10 @@ export default function Viewer(): React.ReactElement | null {
   )
   const assets = useMemo(() => assetMap(data), [data.assets])
   const tags = useMemo(() => tagMap(data), [data.tags])
+  const related = useMemo(
+    () => (entry ? relatedEntries(data, entry, 6) : []),
+    [data, entry]
+  )
 
   const [idx, setIdx] = useState(0)
   const [zoom, setZoom] = useState(1)
@@ -104,6 +301,60 @@ export default function Viewer(): React.ReactElement | null {
       document.body.style.overflow = prev
     }
   }, [viewerId])
+
+  /* ── 右栏宽度：配置回填 / 窗口变窄时收进可用范围 ── */
+  useEffect(() => {
+    if (!paneDragRef.current) setPaneW(clamp(cfgPaneWidth ?? 480, 360, paneMax()))
+  }, [cfgPaneWidth])
+
+  useEffect(() => {
+    const onResize = (): void => setPaneW((w) => clamp(w, 360, paneMax()))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [viewerId])
+
+  const onPaneDown = (e: React.PointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    paneDragRef.current = true
+    const startX = e.clientX
+    const startW = paneW
+    const maxW = paneMax()
+    const move = (ev: PointerEvent): void => {
+      if (!paneDragRef.current) return
+      setPaneW(clamp(startW - (ev.clientX - startX), 360, maxW))
+    }
+    const up = (ev: PointerEvent): void => {
+      if (!paneDragRef.current) return
+      paneDragRef.current = false
+      const w = clamp(startW - (ev.clientX - startX), 360, maxW)
+      setPaneW(w)
+      void applyConfig({ viewerPaneWidth: Math.round(w) })
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  const nudgePane = (delta: number): void => {
+    const w = clamp(paneW + delta, 360, paneMax())
+    setPaneW(w)
+    void applyConfig({ viewerPaneWidth: Math.round(w) })
+  }
+
+  const resetPane = (): void => {
+    const w = Math.min(480, paneMax())
+    setPaneW(w)
+    void applyConfig({ viewerPaneWidth: w })
+  }
 
   /* ── 缩放 / 平移 ── */
   function resetZoom(): void {
@@ -442,7 +693,7 @@ export default function Viewer(): React.ReactElement | null {
         if (e.target === e.currentTarget && Date.now() - openedAtRef.current >= 280) closeViewer()
       }}
     >
-      <div className="viewer-shell">
+      <div className="viewer-shell" style={{ '--v-pane-w': paneW + 'px' } as React.CSSProperties}>
         <div
           className="v-stage"
           ref={stageRef}
@@ -780,6 +1031,32 @@ export default function Viewer(): React.ReactElement | null {
             )}
         </div>
 
+        <div
+          className={'v-splitter' + (paneDragRef.current ? ' dragging' : '')}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整信息栏宽度"
+          aria-valuemin={360}
+          aria-valuemax={paneMax()}
+          aria-valuenow={Math.round(paneW)}
+          tabIndex={0}
+          title="拖动调整信息栏宽度；双击复位 480px"
+          onPointerDown={onPaneDown}
+          onDoubleClick={resetPane}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') {
+              e.preventDefault()
+              nudgePane(24)
+            } else if (e.key === 'ArrowRight') {
+              e.preventDefault()
+              nudgePane(-24)
+            }
+          }}
+        >
+          <i />
+          <span className="v-wtip">{Math.round(paneW)}px</span>
+        </div>
+
         <aside className="v-info">
           <div className="v-head">
             <div className="v-head-text">
@@ -806,7 +1083,7 @@ export default function Viewer(): React.ReactElement | null {
             </button>
           </div>
 
-          <div className="v-scroll">
+          <div className="v-scroll" ref={scrollRef}>
             <div className="v-actions">
               <Stars
                 value={entry.rating}
@@ -885,22 +1162,126 @@ export default function Viewer(): React.ReactElement | null {
               </button>
             </div>
 
-            <div className="v-sec">
-              <div className="v-sec-head">
-                <h4>所属集合</h4>
-                <span className="v-dim" style={{ marginLeft: 'auto', fontSize: 10 }}>
-                  只显示已选
-                </span>
+            <FoldSection
+              id="prompt"
+              title="提示词"
+              summary={entry.positive ? entry.positive.length + ' 字符' : '空'}
+              open={!!openSec.prompt}
+              onToggle={toggleSec}
+              actions={
+                <div className="v-copy-actions">
+                  <button
+                    type="button"
+                    className="copy-btn"
+                    disabled={!entry.positive}
+                    onClick={(e) => void copy(entry.positive, '已复制提示词', 'pos', e)}
+                  >
+                    <Icon name={copied === 'pos' ? 'check' : 'copy'} size={12} /> 复制提示词
+                  </button>
+                  <button
+                    type="button"
+                    className="copy-btn"
+                    onClick={(e) => void copy(allText(), '已复制全部内容', 'all', e)}
+                  >
+                    <Icon name={copied === 'all' ? 'check' : 'copy'} size={12} /> 复制全部
+                  </button>
+                </div>
+              }
+            >
+              <div
+                className={'v-pbox' + (entry.positive ? '' : ' placeholder')}
+                onDoubleClick={(e) => void copy(entry.positive, '已复制提示词', 'pos', e)}
+              >
+                {entry.positive || '还没有提示词。点编辑补充。'}
               </div>
-              <CollectionPicker
-                selected={entry.collectionIds}
-                onChange={(ids) => void patchEntry(entry.id, { collectionIds: ids })}
-                compact
+              {hasMj && (
+                <div className="mj-copy-row">
+                  {mjVariants
+                    .filter((v) => v.id !== 'prompt')
+                    .map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        className="mj-chip"
+                        disabled={v.disabled}
+                        title={v.disabled ? '这条记录没有对应内容' : v.text.slice(0, 120)}
+                        onClick={(e) =>
+                          void copy(
+                            v.text,
+                            '已复制：' + v.label.replace(/^复制/, ''),
+                            'mj:' + v.id,
+                            e
+                          )
+                        }
+                      >
+                        <Icon name={copied === 'mj:' + v.id ? 'check' : 'copy'} size={11} />
+                        {v.label}
+                      </button>
+                    ))}
+                </div>
+              )}
+              <div className="v-field-label">
+                <span>负向提示词</span>
+                <span className="v-dim">可直接改 · 失焦即存</span>
+              </div>
+              <textarea
+                className="v-note-edit"
+                data-field="negative"
+                rows={2}
+                value={entry.negative}
+                placeholder="要排除的内容（可选）"
+                onChange={(e) => setNegative(e.target.value)}
               />
-            </div>
+            </FoldSection>
 
-            <div className="v-sec">
-              <h4>标签</h4>
+            <FoldSection
+              id="related"
+              title="关联推荐"
+              summary={related.length ? related.length + ' 条' : '暂无'}
+              open={!!openSec.related}
+              onToggle={toggleSec}
+            >
+              {related.length === 0 ? (
+                <span className="v-dim">还没有足够相似的记录</span>
+              ) : (
+                <div className="v-rel-grid">
+                  {related.map(({ entry: r, reasons }) => {
+                    const ra = r.assetIds
+                      .map((id) => assets.get(id))
+                      .find((a) => !!a)
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        className="v-rel"
+                        title={'打开「' + (r.title || '未命名') + '」'}
+                        onClick={() => openViewer(r.id)}
+                      >
+                        <span className="v-rel-thumb">
+                          {ra ? (
+                            <img src={thumbUrl(ra)} alt="" loading="lazy" />
+                          ) : (
+                            <Icon name="image" size={16} />
+                          )}
+                        </span>
+                        <span className="v-rel-main">
+                          <span className="v-rel-title">{r.title || '未命名'}</span>
+                          <span className="v-rel-why">{reasons.join(' · ') || '相似'}</span>
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </FoldSection>
+
+            <FoldSection
+              id="meta"
+              title="标签与集合"
+              summary={`${entry.tagIds.length} 标签 · ${entry.collectionIds.length} 集合`}
+              open={!!openSec.meta}
+              onToggle={toggleSec}
+            >
               <div className="v-pills">
                 {entry.tagIds.length === 0 && <span className="v-dim">无标签</span>}
                 {entry.tagIds.map((id) => {
@@ -922,15 +1303,29 @@ export default function Viewer(): React.ReactElement | null {
                   )
                 })}
               </div>
-            </div>
-
-            <div className="v-sec">
-              <div className="v-sec-head">
-                <h4>生成参数</h4>
-                <span className="v-dim" style={{ marginLeft: 'auto', fontSize: 10 }}>
-                  直接改，失焦即存
-                </span>
+              <div className="v-field-label">
+                <span>所属集合</span>
+                <span className="v-dim">只显示已选</span>
               </div>
+              <CollectionPicker
+                selected={entry.collectionIds}
+                onChange={(ids) => void patchEntry(entry.id, { collectionIds: ids })}
+                compact
+              />
+            </FoldSection>
+
+            <FoldSection
+              id="params"
+              title="生成参数"
+              summary={
+                (entry.params.model || '未选模型') +
+                (entry.params.width && entry.params.height
+                  ? ` · ${entry.params.width}×${entry.params.height}`
+                  : '')
+              }
+              open={!!openSec.params}
+              onToggle={toggleSec}
+            >
               <div className="v-task-row">
                 <span className="v-task-label">生成方式</span>
                 <TaskPicker
@@ -948,93 +1343,24 @@ export default function Viewer(): React.ReactElement | null {
                 />
               </div>
               <ModelCaps name={entry.params.model ?? ''} kind={modelKind} compact />
-              {taskWarning && (
-                <div className="v-task-warn">当前模型未标注「图生图」能力</div>
-              )}
+              {taskWarning && <div className="v-task-warn">当前模型未标注「图生图」能力</div>}
               <div style={{ marginTop: 7 }}>
-              <ParamEditor
-                params={entry.params}
-                negative={entry.negative}
-                onChange={(params, negative) => patchParams(params, negative)}
-                hint={false}
-              />
+                <ParamEditor
+                  params={entry.params}
+                  negative={entry.negative}
+                  onChange={(params, negative) => patchParams(params, negative)}
+                  hint={false}
+                />
               </div>
-            </div>
+            </FoldSection>
 
-            <div className="v-sec">
-              <div className="v-sec-head">
-                <h4>正向提示词</h4>
-                <div className="v-copy-actions">
-                  <button
-                    type="button"
-                    className="copy-btn"
-                    disabled={!entry.positive}
-                    onClick={(e) => void copy(entry.positive, '已复制提示词', 'pos', e)}
-                  >
-                    <Icon name={copied === 'pos' ? 'check' : 'copy'} size={12} /> 复制
-                  </button>
-                  <button
-                    type="button"
-                    className="copy-btn"
-                    onClick={(e) => void copy(allText(), '已复制全部内容', 'all', e)}
-                  >
-                    <Icon name={copied === 'all' ? 'check' : 'copy'} size={12} /> 复制全部
-                  </button>
-                </div>
-              </div>
-              <div
-                className={'v-pbox' + (entry.positive ? '' : ' placeholder')}
-                onDoubleClick={(e) => void copy(entry.positive, '已复制提示词', 'pos', e)}
-              >
-                {entry.positive || '还没有提示词。点编辑补充。'}
-              </div>
-              {hasMj && (
-                <div className="mj-copy-row">
-                  {mjVariants
-                    .filter((v) => v.id !== 'prompt')
-                    .map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        className="mj-chip"
-                        disabled={v.disabled}
-                        title={v.disabled ? '这条记录没有对应内容' : v.text.slice(0, 120)}
-                        onClick={(e) =>
-                          void copy(v.text, '已复制：' + v.label.replace(/^复制/, ''), 'mj:' + v.id, e)
-                        }
-                      >
-                        <Icon name={copied === 'mj:' + v.id ? 'check' : 'copy'} size={11} />
-                        {v.label}
-                      </button>
-                    ))}
-                </div>
-              )}
-            </div>
-
-            <div className="v-sec">
-              <div className="v-sec-head">
-                <h4>负向提示词</h4>
-                <span className="v-dim" style={{ marginLeft: 'auto', fontSize: 10 }}>
-                  可直接改
-                </span>
-              </div>
-              <textarea
-                className="v-note-edit"
-                data-field="negative"
-                rows={2}
-                value={entry.negative}
-                placeholder="要排除的内容（可选）"
-                onChange={(e) => setNegative(e.target.value)}
-              />
-            </div>
-
-            <div className="v-sec">
-              <div className="v-sec-head">
-                <h4>备注</h4>
-                <span className="v-dim" style={{ marginLeft: 'auto', fontSize: 10 }}>
-                  可直接改
-                </span>
-              </div>
+            <FoldSection
+              id="note"
+              title="备注"
+              summary={entry.note ? '有备注' : '空'}
+              open={!!openSec.note}
+              onToggle={toggleSec}
+            >
               <textarea
                 className="v-note-edit"
                 data-field="note"
@@ -1043,10 +1369,15 @@ export default function Viewer(): React.ReactElement | null {
                 placeholder="这条为什么值得留？改动了什么？"
                 onChange={(e) => void patchEntry(entry.id, { note: e.target.value })}
               />
-            </div>
+            </FoldSection>
 
-            <div className="v-sec">
-              <h4>产物文件</h4>
+            <FoldSection
+              id="files"
+              title="产物文件与来源"
+              summary={`${entry.assetIds.length} 个文件`}
+              open={!!openSec.files}
+              onToggle={toggleSec}
+            >
               <div className="v-files">
                 {entry.assetIds.map((id) => {
                   const a = assets.get(id)
@@ -1063,27 +1394,53 @@ export default function Viewer(): React.ReactElement | null {
                       <span className="ellipsis">{a.relPath.split('/').pop()}</span>
                       <em>
                         {a.width && a.height ? `${a.width}×${a.height} · ` : ''}
-                        {a.kind === 'video' && a.duration ? `${formatDuration(a.duration)} · ` : ''}
+                        {a.kind === 'video' && a.duration
+                          ? `${formatDuration(a.duration)} · `
+                          : ''}
                         {formatBytes(a.bytes)}
                       </em>
                     </button>
                   )
                 })}
               </div>
-            </div>
+              {entry.source?.url && (
+                <>
+                  <div className="v-field-label">
+                    <span>来源</span>
+                    <span className="v-dim">{entry.source?.platform || ''}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="v-source"
+                    onClick={() => window.pp.openExternal(entry.source.url!)}
+                  >
+                    <Icon name="external" size={12} />
+                    <span className="ellipsis">{entry.source.url}</span>
+                  </button>
+                </>
+              )}
+              {!entry.source?.url && entry.source?.platform && (
+                <div className="v-dim" style={{ marginTop: 8 }}>
+                  来源：{entry.source.platform}
+                </div>
+              )}
+            </FoldSection>
 
-            {entry.source?.url && (
-              <div className="v-sec">
-                <h4>来源</h4>
-                <button
-                  type="button"
-                  className="v-source"
-                  onClick={() => window.pp.openExternal(entry.source.url!)}
-                >
-                  <Icon name="external" size={12} />
-                  <span className="ellipsis">{entry.source.url}</span>
-                </button>
-              </div>
+            {cur && (
+              <FoldSection
+                id="palette"
+                title="配色分析"
+                summary="主色 / LUT"
+                open={!!openSec.palette}
+                onToggle={toggleSec}
+              >
+                <ColorPanel
+                  assetId={cur.id}
+                  title={entry.title || 'look'}
+                  onCopy={copy}
+                  onToast={toast}
+                />
+              </FoldSection>
             )}
           </div>
         </aside>

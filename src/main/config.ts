@@ -17,6 +17,7 @@ const DEFAULTS: Omit<AppConfig, 'libraryPath'> = {
   startMinimized: false,
   sidebarCollapsed: false,
   rightPanelCollapsed: false,
+  viewerPaneWidth: 480,
   quickPanelEnabled: false,
   quickPanelHotkey: 'Shift+F5',
   quickPanelCaptureHotkey: 'Shift+F6',
@@ -60,6 +61,10 @@ export class Config {
     if (raw.uiScale == null && raw.thumbSize === 220) cfg.thumbSize = 200
     const scale = Number(cfg.uiScale)
     cfg.uiScale = Number.isFinite(scale) ? Math.max(0.9, Math.min(1.1, scale)) : 1
+    const pane = Number(cfg.viewerPaneWidth)
+    cfg.viewerPaneWidth = Number.isFinite(pane)
+      ? Math.max(360, Math.min(760, Math.round(pane)))
+      : 480
     return cfg
   }
 
@@ -77,6 +82,12 @@ export class Config {
     if (next.uiScale != null) {
       const n = Number(next.uiScale)
       next.uiScale = Number.isFinite(n) ? Math.max(0.9, Math.min(1.1, n)) : 1
+    }
+    if (next.viewerPaneWidth != null) {
+      const n = Number(next.viewerPaneWidth)
+      next.viewerPaneWidth = Number.isFinite(n)
+        ? Math.max(360, Math.min(760, Math.round(n)))
+        : 480
     }
     Object.assign(this.data, next)
     this.save()

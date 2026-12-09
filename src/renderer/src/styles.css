@@ -7499,3 +7499,311 @@ body {
   line-height: 1.55;
   color: var(--fg-4);
 }
+
+/* ═══════════════════════════════════════════════════════════
+   0.19.0「看得顺」：可拖动分栏 / 折叠区 / 关联推荐 / 配色分析
+   ═══════════════════════════════════════════════════════════ */
+
+.viewer-shell {
+  grid-template-columns: minmax(0, 1fr) 6px var(--v-pane-w, 480px);
+}
+
+.v-info {
+  border-left: 0;
+}
+
+/* 分栏拖拽条：6px 命中区，中间一条 1px 分隔线 */
+.v-splitter {
+  position: relative;
+  cursor: col-resize;
+  background: transparent;
+  touch-action: none;
+  z-index: 4;
+}
+
+.v-splitter::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--line);
+  transition: background 0.12s;
+}
+
+.v-splitter:hover::before,
+.v-splitter.dragging::before {
+  background: var(--line-3);
+}
+
+.v-splitter i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px;
+  height: 34px;
+  border-radius: 99px;
+  background: var(--line-3);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.v-splitter:hover i,
+.v-splitter.dragging i {
+  opacity: 1;
+}
+
+.v-splitter:focus-visible {
+  outline: 1px solid var(--fg-4);
+  outline-offset: -1px;
+}
+
+.v-wtip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin-top: 38px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-3);
+  color: var(--fg-2);
+  font-size: 10px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.v-splitter:hover .v-wtip,
+.v-splitter.dragging .v-wtip {
+  opacity: 1;
+}
+
+/* 折叠区 */
+.v-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 0;
+}
+
+.v-fold-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg-2);
+  text-align: left;
+}
+
+.v-fold-btn:hover h4 {
+  color: var(--fg);
+}
+
+.v-fold-btn h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.v-fold-sum {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--fg-4);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v-fold-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.v-fold-body {
+  padding: 0 0 12px;
+}
+
+.v-field-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 9px 0 5px;
+  color: var(--fg-4);
+  font-size: 10.5px;
+}
+
+.v-field-label .v-dim {
+  margin-left: auto;
+  font-size: 10px;
+}
+
+/* 关联推荐 */
+.v-rel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.v-rel {
+  min-width: 0;
+  display: flex;
+  gap: 7px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  text-align: left;
+}
+
+.v-rel:hover {
+  border-color: var(--line-3);
+  background: var(--surface-3);
+}
+
+.v-rel-thumb {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--stage);
+  color: var(--fg-4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v-rel-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.v-rel-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.v-rel-title {
+  font-size: 11.5px;
+  color: var(--fg-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-rel-why {
+  font-size: 9.5px;
+  color: var(--fg-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 配色分析 */
+.v-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.v-swatch {
+  position: relative;
+  height: 38px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.v-swatch:first-child {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+
+.v-swatch:last-child {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+.v-swatch span {
+  position: absolute;
+  left: 3px;
+  bottom: 2px;
+  font-size: 8px;
+  font-family: ui-monospace, Consolas, monospace;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.v-stat-list {
+  margin-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.v-stat {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  color: var(--fg-4);
+}
+
+.v-stat-bar {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.v-stat-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--fg-3);
+}
+
+.v-stat-bar i.warm {
+  background: linear-gradient(90deg, #6f8fb0, #e0a35a);
+}
+
+.v-stat-bar i.cool {
+  background: linear-gradient(90deg, #7b8fb0, #6aa9b8);
+}
+
+.v-stat b {
+  text-align: right;
+  font-weight: 500;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.v-palette-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+
+.v-palette-note {
+  margin-top: 6px;
+  color: var(--fg-4);
+  font-size: 9.5px;
+  line-height: 1.55;
+}

@@ -304,6 +304,8 @@ export interface AppConfig {
   sidebarCollapsed?: boolean
   /** 右栏是否收起（仅 UI 偏好，存 userData，不进库） */
   rightPanelCollapsed?: boolean
+  /** 查看器信息栏宽度（px）；0.19.0 起可拖动并记住 */
+  viewerPaneWidth?: number
   /** 全局快速面板总开关 */
   quickPanelEnabled: boolean
   /** 取用快捷键（Electron accelerator，如 Shift+F5） */
@@ -545,6 +547,30 @@ export interface AiTestResult {
   ok: boolean
   message: string
   model?: string
+}
+
+/* ────────────────────────── 配色分析（0.19.0） ────────────────────────── */
+
+/** 一个主色；weight = 占采样像素的比例（0–1） */
+export interface ColorSwatch {
+  hex: string
+  weight: number
+}
+
+/** 图片整体色彩统计：L 0–100，chroma 0–100，warm -100（冷）–100（暖），contrast 0–100 */
+export interface ColorStats {
+  l: number
+  chroma: number
+  warm: number
+  contrast: number
+}
+
+export interface ColorAnalysis {
+  assetId: Id
+  /** 视频取封面帧；图片取原图 */
+  source: 'image' | 'thumb'
+  colors: ColorSwatch[]
+  stats: ColorStats
 }
 
 /** 用户确认后要写入的标签：按记录分组，标签用名字表达（可新建） */

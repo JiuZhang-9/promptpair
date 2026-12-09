@@ -65,6 +65,12 @@ const api = {
   transformAsset: (assetId: string, opts: unknown) =>
     ipcRenderer.invoke('asset:transform', assetId, opts),
   copyAssetImage: (assetId: string) => ipcRenderer.invoke('asset:copyImage', assetId),
+  analyzeAsset: (assetId: string) => ipcRenderer.invoke('asset:analyze', assetId),
+  exportAssetLut: (assetId: string, suggestedName?: string) =>
+    ipcRenderer.invoke('asset:exportLut', assetId, suggestedName) as Promise<{
+      path: string
+      bytes: number
+    } | null>,
   exportCompareGif: (aId: string, bId: string, suggestedName?: string, outPath?: string) =>
     ipcRenderer.invoke('compare:exportGif', aId, bId, suggestedName, outPath),
   exportAssetWithPrompt: (

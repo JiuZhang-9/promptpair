@@ -25,6 +25,7 @@ import { importCaptured, importFiles, type ImportOptions } from './importer'
 import { defaultPackName, exportJson, exportPack, exportSingleHtml, exportStandaloneSite, mergePack } from './exporter'
 import { scanDuplicates } from './duplicates'
 import { addFileToLibrary, repairAsset, transformAsset, hammingHex } from './media'
+import { analyzeAsset, writeCube } from './colors'
 import { exportCompareGif } from './compare'
 import { withPngText } from './pngText'
 import { suggestTags, testAiConnection } from './ai'
@@ -534,6 +535,32 @@ export function registerIpc(ctx: AppCtx): void {
     clipboard.writeImage(img)
     return true
   })
+
+  /** 配色分析（0.19.0）：主色 + 明度 / 彩度 / 冷暖 / 对比度 */
+  ipcMain.handle('asset:analyze', (_e, assetId: string) => analyzeAsset(ctx.lib, assetId))
+
+  /** 导出 33³ .cube（按图片统计生成的颜色迁移 LUT） */
+  ipcMain.handle(
+    'asset:exportLut',
+    async (
+      _e,
+      assetId: string,
+      suggestedName?: string
+    ): Promise<{ path: string; bytes: number } | null> => {
+      const a = ctx.lib.getAsset(assetId)
+      if (!a) throw new Error('找不到这条产物')
+      const r = await saveDialog(ctx, {
+        title: a.kind === 'video' ? '导出 LUT（按封面帧）' : '导出 LUT',
+        defaultPath: path.join(
+          app.getPath('downloads'),
+          safeName(suggestedName || a.id, 'look') + '.cube'
+        ),
+        filters: [{ name: 'Cube LUT', extensions: ['cube'] }]
+      })
+      if (r.canceled || !r.filePath) return null
+      return writeCube(ctx.lib, assetId, r.filePath)
+    }
+  )
 
   /** 导出带提示词的 PNG：iTXt(parameters / PromptPair) 写入图片元数据 */
   ipcMain.handle(

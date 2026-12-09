@@ -134,6 +134,16 @@ app.whenReady().then(async () => {
       })()`
     )
     await sleep(420)
+    // 0.19.0：所属集合默认折叠，先展开
+    await js(
+      win,
+      `(() => {
+        const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes('标签与集合'))
+        if (btn && !btn.closest('.v-fold')?.classList.contains('open')) btn.click()
+        return true
+      })()`
+    )
+    await sleep(300)
     r = await js(
       win,
       `(() => {

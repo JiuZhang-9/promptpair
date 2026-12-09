@@ -306,10 +306,19 @@ app.whenReady().then(async () => {
     console.log('\n→ 查看器内联编辑…')
     await js(win, `document.querySelector('.card')?.click()`)
     await sleep(800)
+    // 0.19.0：参数 / 备注默认折叠，先展开再读
+    await js(win, `(() => {
+      for (const name of ['生成参数', '备注']) {
+        const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes(name))
+        if (btn && !btn.closest('.v-fold')?.classList.contains('open')) btn.click()
+      }
+      return true
+    })()`)
+    await sleep(350)
     const vOpen = await js(
       win,
       `(() => {
-        const side = document.querySelector('.viewer-shell')?.getBoundingClientRect()
+        const side = document.querySelector('.v-info')?.getBoundingClientRect()
         return {
           viewer: !!document.querySelector('.viewer'),
           sideW: side ? side.width : null,
@@ -321,7 +330,7 @@ app.whenReady().then(async () => {
     assert(vOpen.viewer, '单击卡片打开查看器', vOpen)
     assert(vOpen.p === '75' && vOpen.v === '8.3', '查看器读到最新参数', vOpen)
     const vSide = await js(win, `document.querySelector('.v-info')?.getBoundingClientRect().width`)
-    assert(vSide && vSide <= 400, '查看器右栏不超过 400px', vSide)
+    assert(vSide && vSide >= 460 && vSide <= 520, '查看器右栏默认 480px', vSide)
     await shot(win, '06-viewer')
 
     await setInput(win, 'input[aria-label="版本"]', '9.0')

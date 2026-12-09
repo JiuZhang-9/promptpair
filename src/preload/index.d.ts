@@ -8,6 +8,7 @@ import type {
   Collection,
   CollectionMergeResult,
   CollectionMoveResult,
+  ColorAnalysis,
   DuplicateGroup,
   EntryDraft,
   EntryPatch,
@@ -127,6 +128,11 @@ export interface PpApi {
   addFromClipboard(): Promise<Asset | null>
   transformAsset(assetId: string, opts: AssetTransform): Promise<Asset>
   copyAssetImage(assetId: string): Promise<boolean>
+  analyzeAsset(assetId: string): Promise<ColorAnalysis>
+  exportAssetLut(
+    assetId: string,
+    suggestedName?: string
+  ): Promise<{ path: string; bytes: number } | null>
   exportCompareGif(
     aId: string,
     bId: string,

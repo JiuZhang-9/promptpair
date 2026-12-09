@@ -321,6 +321,13 @@ app.whenReady().then(async () => {
 
     await js(win, `document.querySelector('.card[data-id="${INFER_ID}"]')?.click()`)
     await sleep(700)
+    // 0.19.0：生成参数默认折叠，先展开
+    await js(win, `(() => {
+      const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes('生成参数'))
+      if (btn && !btn.closest('.v-fold')?.classList.contains('open')) btn.click()
+      return true
+    })()`)
+    await sleep(300)
     const v = await js(
       win,
       `(() => ({
