@@ -141,13 +141,29 @@ app.whenReady().then(async () => {
   await sleep(800)
 
   try {
-    console.log('\n→ 卡片单击进入详情…')
+    console.log('\n→ 卡片单击选中 / 双击打开…')
     await js(win, `document.querySelector('.card')?.click()`)
+    await sleep(350)
+    const singleClick = await js(win, `(() => ({
+      viewer: !!document.querySelector('.viewer'),
+      selected: document.querySelector('.card')?.classList.contains('sel')
+    }))()`)
+    assert(
+      singleClick.selected && singleClick.viewer === false,
+      '单击只选中卡片，不打开查看器',
+      singleClick
+    )
+    await js(
+      win,
+      `document.querySelector('.card')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`
+    )
     await sleep(450)
-    assert(await js(win, `!!document.querySelector('.viewer')`), '单击卡片直接打开查看器')
+    assert(await js(win, `!!document.querySelector('.viewer')`), '双击卡片打开查看器')
     await js(win, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
     await sleep(320)
     assert(await js(win, `!document.querySelector('.viewer')`), 'Esc 关闭查看器')
+    await js(win, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await sleep(200)
 
     console.log('\n→ 编辑器布局…')
     await js(
@@ -304,7 +320,10 @@ app.whenReady().then(async () => {
     assert(saved && saved.rating === 5, '评分 5 已保存', saved && saved.rating)
 
     console.log('\n→ 查看器内联编辑…')
-    await js(win, `document.querySelector('.card')?.click()`)
+    await js(
+      win,
+      `document.querySelector('.card')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`
+    )
     await sleep(800)
     // 0.19.0：参数 / 备注默认折叠，先展开再读
     await js(win, `(() => {
@@ -327,7 +346,7 @@ app.whenReady().then(async () => {
         }
       })()`
     )
-    assert(vOpen.viewer, '单击卡片打开查看器', vOpen)
+    assert(vOpen.viewer, '双击卡片打开查看器', vOpen)
     assert(vOpen.p === '75' && vOpen.v === '8.3', '查看器读到最新参数', vOpen)
     const vSide = await js(win, `document.querySelector('.v-info')?.getBoundingClientRect().width`)
     assert(vSide && vSide >= 460 && vSide <= 520, '查看器右栏默认 480px', vSide)
@@ -440,7 +459,10 @@ app.whenReady().then(async () => {
     assert(gone, '单击图片 / 空白处关闭查看器')
 
     console.log('\n→ 单图记录滚轮翻记录 + 关闭按钮命中区…')
-    await js(win, `document.querySelector('.card[data-id="${FIXTURE_ONE_ID}"]')?.click()`)
+    await js(
+      win,
+      `document.querySelector('.card[data-id="${FIXTURE_ONE_ID}"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`
+    )
     await sleep(650)
     const oneOpen = await js(
       win,
@@ -484,7 +506,10 @@ app.whenReady().then(async () => {
     await sleep(350)
     assert(await js(win, `!document.querySelector('.viewer')`), '详情页顶部 X 关闭查看器')
 
-    await js(win, `document.querySelector('.card[data-id="testmj0140000002"]')?.click()`)
+    await js(
+      win,
+      `document.querySelector('.card[data-id="testmj0140000002"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`
+    )
     await sleep(600)
     const stageHit = await js(
       win,

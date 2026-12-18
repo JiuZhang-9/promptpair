@@ -129,7 +129,7 @@ app.whenReady().then(async () => {
       win,
       `(() => {
         const card = document.querySelector('.card')
-        card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        card.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
         return true
       })()`
     )

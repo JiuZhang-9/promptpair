@@ -119,6 +119,12 @@ function Card({
       data-id={entry.id}
       style={{ width }}
       onClick={onSelect}
+      onDoubleClick={(e) => {
+        // 0.20.2：单击只选中（方便 Ctrl+C 复制提示词），双击打开大图；按钮上的双击不触发
+        if ((e.target as HTMLElement).closest('button, a, input, textarea')) return
+        e.preventDefault()
+        onOpenViewer()
+      }}
       onContextMenu={onContextMenu}
       role="button"
       tabIndex={0}
@@ -771,15 +777,12 @@ export default function Gallery(): React.ReactElement {
         setFocusIndex(index)
         const additive = e.ctrlKey || e.metaKey
         const range = e.shiftKey
-        if (range || additive) {
-          // 0.14.1：单击直接进详情；Ctrl / Shift 单击留给多选
-          select(entry.id, { additive, range })
-          return
-        }
-        openViewer(entry.id)
+        // 0.20.2：单击只选中（选中后 Ctrl+C 可复制提示词）；双击 / 回车 / 眼睛按钮打开大图
+        select(entry.id, { additive, range })
       }}
       onOpenViewer={() => {
         setFocusIndex(index)
+        select(entry.id)
         openViewer(entry.id)
       }}
       onEdit={() => startEdit(entry.id)}

@@ -212,7 +212,7 @@ app.whenReady().then(async () => {
       assert(app.getLoginItemSettings().launchItems.length === 0, '关闭自启后登录项已清理')
 
       console.log('\n→ 原生窗口按钮安全区…')
-      await js(win, `document.querySelector('.card')?.click()`)
+      await js(win, `document.querySelector('.card')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`)
       await sleep(700)
       const vx = await measure(win, '.v-close-x')
       assert(vx && vx.right <= vx.safe, '查看器信息栏 X 避开原生窗口按钮', vx)
@@ -244,7 +244,7 @@ app.whenReady().then(async () => {
         })()`
       )
       if (multiId) {
-        await js(win, `document.querySelector('.card[data-id="${multiId}"]')?.click()`)
+        await js(win, `document.querySelector('.card[data-id="${multiId}"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`)
         await sleep(700)
         await js(win, `document.querySelector('.v-actions [title="对比本条的多张产物"]')?.click()`)
         await sleep(700)

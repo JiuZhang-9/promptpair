@@ -233,7 +233,7 @@ app.whenReady().then(async () => {
     await shot(win, '01-text-card')
 
     console.log('\n→ 文字查看器…')
-    await js(win, `document.querySelector('.card[data-id="${TEXT_ID}"]')?.click()`)
+    await js(win, `document.querySelector('.card[data-id="${TEXT_ID}"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`)
     await sleep(700)
     const textView = await js(
       win,
@@ -244,7 +244,7 @@ app.whenReady().then(async () => {
         foot: document.querySelector('.v-text-foot')?.textContent || ''
       }))()`
     )
-    assert(textView.viewer && textView.textCard, '单击文字卡片打开文字查看器', textView)
+    assert(textView.viewer && textView.textCard, '双击文字卡片打开文字查看器', textView)
     assert((textView.body || '').includes('cinematic night street'), '文字查看器显示正文', textView.body)
     assert(textView.foot.includes('纯提示词'), '文字查看器标注纯提示词', textView.foot)
     await shot(win, '02-text-viewer')
@@ -319,7 +319,7 @@ app.whenReady().then(async () => {
       '卡片任务徽标跟随保存更新'
     )
 
-    await js(win, `document.querySelector('.card[data-id="${INFER_ID}"]')?.click()`)
+    await js(win, `document.querySelector('.card[data-id="${INFER_ID}"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`)
     await sleep(700)
     // 0.19.0：生成参数默认折叠，先展开
     await js(win, `(() => {

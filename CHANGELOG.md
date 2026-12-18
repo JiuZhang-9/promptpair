@@ -23,6 +23,19 @@
 
 ---
 
+## [0.20.2] - 2026-12-19
+
+### 修复
+
+- **卡片单击不再直接打开详情**：单击只选中卡片（`Ctrl / Shift + 单击` 仍是多选），**双击 / 回车 / 眼睛按钮**才打开大图。选中卡片后可直接按 `Ctrl+C` 复制提示词，恢复早期「点卡片 → Ctrl+C」的用法；双击卡片内的按钮（收藏、星条、复制等）不会误开大图
+
+### 开发
+
+- `Gallery.tsx`：卡片恢复 `onDoubleClick` 打开查看器（来源是按钮 / 链接 / 输入框时忽略）；`onSelect` 一律走 `select(entry.id, { additive, range })`；`onOpenViewer` 同时选中该卡片
+- 验收：`verify-ui` 新增「单击只选中 + Ctrl+C 复制提示词 + 双击打开」断言；`verify-014` / `verify-readability` 增加单击不打开、双击打开断言；同步更新 verify-013 / 015 / 016 / 017-runner / 019 / copy-variants / search-views / screenshot / screenshot-014 的卡片打开方式；`npm run typecheck`、`npm run build`、相关 verify 通过
+
+---
+
 ## [0.20.1] - 2026-12-10
 
 ### 修复

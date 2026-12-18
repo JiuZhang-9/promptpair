@@ -164,7 +164,7 @@ app.whenReady().then(async () => {
     const originalBytes = snap.data.assets.find((a) => a.id === a1)?.bytes || 0
 
     console.log('\n→ 查看器：同记录多图对比…')
-    await js(win, `document.querySelector('.card[data-id="${PAIR_ID}"]')?.click()`)
+    await js(win, `document.querySelector('.card[data-id="${PAIR_ID}"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`)
     await sleep(700)
     const viewerBtn = await js(
       win,
@@ -236,7 +236,7 @@ app.whenReady().then(async () => {
     assert(await js(win, `!document.querySelector('.cmp') && !document.querySelector('.viewer')`), 'Esc 关闭对比')
 
     console.log('\n→ 同 prompt 跨记录对比…')
-    await js(win, `document.querySelector('.card[data-id="${SIB_A_ID}"]')?.click()`)
+    await js(win, `document.querySelector('.card[data-id="${SIB_A_ID}"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`)
     await sleep(650)
     const sibBtn = await js(
       win,
@@ -259,6 +259,9 @@ app.whenReady().then(async () => {
     await shot(win, '04-cross-model', false)
     await js(win, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
     await sleep(300)
+    // 0.20.2：打开查看器会选中卡片，批量 ctrl+单击前先清空选中
+    await js(win, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await sleep(220)
 
     console.log('\n→ 批量对比…')
     await js(
@@ -331,7 +334,7 @@ app.whenReady().then(async () => {
     assert(jpg.bytes < originalBytes, 'JPG 小于原图', { jpg: jpg.bytes, original: originalBytes })
 
     console.log('\n→ 查看器右键图片工具入口…')
-    await js(win, `document.querySelector('.card[data-id="${PAIR_ID}"]')?.click()`)
+    await js(win, `document.querySelector('.card[data-id="${PAIR_ID}"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`)
     await sleep(650)
     await js(
       win,

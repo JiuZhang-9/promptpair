@@ -71,7 +71,7 @@ app.whenReady().then(async () => {
       if (await js(`!!document.querySelector('.card')`)) break
       await sleep(200)
     }
-    await js(`document.querySelector('.card')?.click()`)
+    await js(`document.querySelector('.card')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`)
     for (let i = 0; i < 30; i++) {
       if (await js(`!!document.querySelector('.viewer-shell')`)) break
       await sleep(200)

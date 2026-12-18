@@ -141,15 +141,42 @@ app.whenReady().then(async () => {
       win,
       `document.querySelector('.card').getBoundingClientRect().width`
     )
+    // 0.20.2：单击只选中，不打开大图；选中后 Ctrl+C 可复制提示词
     await js(win, `document.querySelector('.card')?.click()`)
     await sleep(300)
     const clickW = await js(win, `document.querySelector('.card').getBoundingClientRect().width`)
     assert(Math.abs(clickW - beforeCardW) <= 5, '点卡片时卡片不缩放', { beforeCardW, clickW })
-    assert(await js(win, `!!document.querySelector('.viewer-shell')`), '单击直接打开大图查看')
+    assert(
+      (await js(win, `document.querySelector('.card')?.classList.contains('sel')`)) &&
+        !(await js(win, `!!document.querySelector('.viewer-shell')`)),
+      '单击只选中卡片，不打开查看器'
+    )
+    win.focus()
+    win.webContents.focus()
+    await sleep(150)
+    clipboard.writeText('sentinel')
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'C', modifiers: ['control'] })
+    await sleep(140)
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'C', modifiers: ['control'] })
+    await sleep(300)
+    const firstPositive = await js(win, `window.pp.getState().then(s => s.data.entries[0].positive)`)
+    assert(
+      clipboard.readText() === firstPositive,
+      '单击选中卡片后 Ctrl+C 复制提示词',
+      clipboard.readText()
+    )
+    await js(
+      win,
+      `document.querySelector('.card')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`
+    )
+    await sleep(300)
+    assert(await js(win, `!!document.querySelector('.viewer-shell')`), '双击卡片打开大图查看')
     const vSub = await js(win, `document.querySelector('.v-sub')?.textContent || ''`)
     assert(/即梦|MJ|SDXL|可灵/.test(vSub), '大图右侧显示生成模型', vSub)
     await js(win, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
     await sleep(240)
+    await press(win, 'Escape')
+    await sleep(160)
     // Ctrl+单击仍然只做多选，不打开查看器
     await js(
       win,
