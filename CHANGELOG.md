@@ -23,6 +23,30 @@
 
 ---
 
+## [0.22.3] - 2026-12-24
+
+### 变更
+
+- **底部操作托盘配色提亮**：托盘底由 `#1b1d23` 提亮到 `#272d3c`、磁贴由 `#242730` 提亮到 `#333a4b`，描边 / 分隔线 / 握柄 / 图标 / 次级文字与强调色同步提亮；不透明模式保持实色面
+- **新增三种托盘材质**：设置 → 外观 →「托盘材质」可切换 **不透明 / 磨砂玻璃 / 半透明**，默认 **磨砂玻璃**
+  - 不透明：实色深蓝灰面，不模糊、不透出背后内容
+  - 磨砂玻璃：半透明深色底 + `backdrop-filter: blur(24px)` 模糊透出背后内容
+  - 半透明：与磨砂玻璃相同的透明底，但不模糊，直接透出背后内容
+- **磨砂玻璃与半透明共用「透度」滑杆**：范围 20%–80%，默认 30%，数值越高越透（`alpha = 1 − 透度%`）；在两种透出材质之间切换时沿用同一个百分比；不透明模式下滑杆置灰且不生效。材质与透度写入 `config.json`（`batchBarMaterial` / `batchBarTransparency`）持久化
+- **透出材质可读性保护**：透出模式增加随主题变化的 scrim 与背景 `brightness()` 压暗（浅色主题更强），并提亮透出模式下的次级文字；浅色主题在 80% 最高透度下仍保持文字可读
+
+### 开发
+
+- `src/shared/types.ts`：新增 `BatchBarMaterial` 类型与 `AppConfig.batchBarMaterial` / `batchBarTransparency`（均可选）
+- `src/main/config.ts`：默认 `glass` / `30`；旧配置缺省自动补齐；材质值校验（非法回退 `glass`），透度 clamp 到 20–80 并取整
+- `src/renderer/src/store.ts`：`EMPTY_CFG` 补齐默认值
+- `src/renderer/src/components/SettingsPanel.tsx`：外观区新增「托盘材质」分段控件与「托盘透度」滑杆（带 `data-bb-material-option` / `#batchbar-transparency-input`，不透明时禁用滑杆）
+- `src/renderer/src/components/BatchBar.tsx`：读取材质与透度，输出 `data-bb-material`、`data-bb-transparency` 与 `--tray-alpha`
+- `src/renderer/src/styles.css`：新增 0.22.3 提亮配色、三种材质样式、scrim / backdrop-filter、透明磁贴与禁用滑杆样式
+- 验收：`verify-022` 新增默认磨砂玻璃 30%、三种模式切换、共享 60% 透度写入配置与恢复默认的断言；`typecheck`、`build`、`verify-022`、`verify-021`、`verify-keys`、`verify-ui`、`verify-016`、`verify-ai`、`verify-013` 通过；本地打包 `PromptPair-Setup-0.22.3.exe`（sha512 与 `latest.yml` 一致）并解包实际应用复验全部通过；暗 / 亮主题、20% / 60% / 80% 透度与设置页截图核对
+
+---
+
 ## [0.22.2] - 2026-12-24
 
 ### 变更

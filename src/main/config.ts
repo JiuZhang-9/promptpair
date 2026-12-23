@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
-import type { AppConfig } from '../shared/types'
+import type { AppConfig, BatchBarMaterial } from '../shared/types'
+
+const BATCH_BAR_MATERIALS: BatchBarMaterial[] = ['opaque', 'glass', 'translucent']
 
 const DEFAULTS: Omit<AppConfig, 'libraryPath'> = {
   theme: 'system',
@@ -17,6 +19,8 @@ const DEFAULTS: Omit<AppConfig, 'libraryPath'> = {
   startMinimized: true,
   startupDefaultVersion: 2,
   batchBarScale: 1.15,
+  batchBarMaterial: 'glass',
+  batchBarTransparency: 30,
   sidebarCollapsed: false,
   rightPanelCollapsed: false,
   viewerPaneWidth: 480,
@@ -82,6 +86,13 @@ export class Config {
       : 480
     const bb = Number(cfg.batchBarScale)
     cfg.batchBarScale = Number.isFinite(bb) ? Math.max(0.8, Math.min(1.6, bb)) : 1.15
+    if (!BATCH_BAR_MATERIALS.includes(cfg.batchBarMaterial as BatchBarMaterial)) {
+      cfg.batchBarMaterial = 'glass'
+    }
+    const bt = Number(cfg.batchBarTransparency)
+    cfg.batchBarTransparency = Number.isFinite(bt)
+      ? Math.max(20, Math.min(80, Math.round(bt)))
+      : 30
     if (raw.sidebarWidth != null) {
       const sw = Number(raw.sidebarWidth)
       if (Number.isFinite(sw) && sw > 0) cfg.sidebarWidth = Math.max(212, Math.min(560, Math.round(sw)))
@@ -114,6 +125,15 @@ export class Config {
     if (next.batchBarScale != null) {
       const n = Number(next.batchBarScale)
       next.batchBarScale = Number.isFinite(n) ? Math.max(0.8, Math.min(1.6, n)) : 1.15
+    }
+    if (next.batchBarMaterial != null) {
+      if (!BATCH_BAR_MATERIALS.includes(next.batchBarMaterial)) next.batchBarMaterial = 'glass'
+    }
+    if (next.batchBarTransparency != null) {
+      const n = Number(next.batchBarTransparency)
+      next.batchBarTransparency = Number.isFinite(n)
+        ? Math.max(20, Math.min(80, Math.round(n)))
+        : 30
     }
     if ('sidebarWidth' in next) {
       const n = Number(next.sidebarWidth)

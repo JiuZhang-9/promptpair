@@ -62,6 +62,10 @@ export default function BatchBar(): React.ReactElement | null {
     const next = Math.max(0.8, Math.min(1.6, Math.round((bbScale + delta) * 100) / 100))
     if (next !== bbScale) void applyConfig({ batchBarScale: next })
   }
+  // 0.22.3：托盘材质与透度（磨砂玻璃 / 半透明共用同一个百分比；不透明忽略透度）
+  const barMaterial = config.batchBarMaterial ?? 'glass'
+  const barTransparency = Math.max(20, Math.min(80, Math.round(config.batchBarTransparency ?? 30)))
+  const trayAlpha = barMaterial === 'opaque' ? 1 : 1 - barTransparency / 100
 
   const applyTags = async (tagIds: string[]): Promise<void> => {
     if (!tagIds.length) return
@@ -88,7 +92,14 @@ export default function BatchBar(): React.ReactElement | null {
     <>
       <div
         className="batchbar"
-        style={{ '--bb-scale': String(bbScale) } as React.CSSProperties}
+        data-bb-material={barMaterial}
+        data-bb-transparency={barMaterial === 'opaque' ? 'off' : String(barTransparency)}
+        style={
+          {
+            '--bb-scale': String(bbScale),
+            '--tray-alpha': String(trayAlpha)
+          } as React.CSSProperties
+        }
         role="region"
         aria-label="批量操作"
       >

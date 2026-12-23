@@ -255,6 +255,8 @@ const EMPTY_CFG: AppConfig = {
   launchAtLogin: false,
   startMinimized: true,
   batchBarScale: 1.15,
+  batchBarMaterial: 'glass',
+  batchBarTransparency: 30,
   sidebarCollapsed: false,
   rightPanelCollapsed: false,
   quickPanelEnabled: false,

@@ -1,8 +1,9 @@
 /**
- * 0.22.0 / 0.22.2 验收：
+ * 0.22.0 / 0.22.2 / 0.22.3 验收：
  *   1. 左侧栏拖拽 / 方向键调宽，持久化，双击恢复自动
  *   2. 侧栏分区与分组逐个折叠；风格 / 标签、集合的模糊搜索与高亮
- *   3. 底部操作托盘（实色深灰面 / 头部缩略图与计数 / 大号磁贴 / 无渐变导出块）+ 选中卡片强调色
+ *   3. 底部操作托盘（提亮实色底 / 头部缩略图与计数 / 大号磁贴 / 无渐变导出块）+ 选中卡片强调色
+ *   3b. 托盘材质：默认磨砂玻璃 30%、不透明禁用透度、半透明与磨砂玻璃共享透度并持久化
  *   4. 全局微交互动效（托盘弹入 / 右键菜单 / 选中弹入 / 按钮 press）
  *   5. 卡片右键菜单「复制图片」写入系统剪贴板
  *
@@ -335,10 +336,15 @@ app.whenReady().then(async () => {
       const r = bar.getBoundingClientRect()
       const scale = Number(getComputedStyle(bar).getPropertyValue('--bb-scale')) || 1
       return {
+        material: bar.dataset.bbMaterial,
+        transparency: bar.dataset.bbTransparency,
+        alpha: getComputedStyle(bar).getPropertyValue('--tray-alpha').trim(),
         bg: bcs.backgroundColor,
         bgImage: bcs.backgroundImage,
+        backdrop: bcs.backdropFilter || bcs.webkitBackdropFilter,
         color: bcs.color,
         radius: parseFloat(bcs.borderTopLeftRadius),
+        tileBg: tile ? getComputedStyle(tile).backgroundColor : '',
         countBg: count ? getComputedStyle(count).backgroundImage : '',
         countColor: count ? getComputedStyle(count).color : '',
         exportBg: exportBtn ? getComputedStyle(exportBtn).backgroundColor : '',
@@ -362,12 +368,21 @@ app.whenReady().then(async () => {
       }
     })()`)
     check(
-      '底部托盘为实色深灰面 + 圆角（不是渐变/纯白）',
+      '默认磨砂玻璃 30%：透底底色 + 模糊 + 无渐变/纯白',
       style &&
-        style.bg === 'rgb(27, 29, 35)' &&
+        style.material === 'glass' &&
+        style.transparency === '30' &&
+        style.alpha === '0.7' &&
+        style.bg === 'rgba(39, 45, 60, 0.7)' &&
         style.bgImage === 'none' &&
-        style.color === 'rgb(243, 246, 255)' &&
+        style.backdrop.includes('blur(24px)') &&
+        style.color === 'rgb(248, 250, 255)' &&
         style.radius >= 16,
+      style
+    )
+    check(
+      '磨砂玻璃磁贴为半透明白叠层',
+      style && style.tileBg.startsWith('rgba(255, 255, 255'),
       style
     )
     check(
@@ -384,11 +399,11 @@ app.whenReady().then(async () => {
       '导出磁贴使用软强调色块（无渐变）',
       style &&
         style.countBg === 'none' &&
-        style.countColor === 'rgb(201, 216, 255)' &&
-        style.exportBg === 'rgba(122, 162, 255, 0.14)' &&
+        style.countColor === 'rgb(219, 230, 255)' &&
+        style.exportBg === 'rgba(126, 166, 255, 0.23)' &&
         style.exportBgImage === 'none' &&
-        style.exportColor === 'rgb(201, 216, 255)' &&
-        style.exportBorder.includes('122, 162, 255'),
+        style.exportColor === 'rgb(219, 230, 255)' &&
+        style.exportBorder.includes('156, 187, 255'),
       style
     )
     check(
@@ -399,6 +414,151 @@ app.whenReady().then(async () => {
     check('选中卡片使用强调色描边与光晕', style && style.selBorder === 'rgb(122, 162, 255)' && style.selShadow.includes('122, 162, 255'), style)
     check('托盘 / 选中卡片 / 磁贴具备动效', style && style.barAnim.includes('bbIn') && style.selAnim.includes('cardSel') && style.btnTrans.includes('scale'), style)
     await shot(win, '022-04-batchbar-bright')
+
+    console.log('\n→ 3b. 0.22.3 托盘材质与共享透度')
+    await js(win, `document.querySelector('.tb-actions [title^="设置"]')?.click()`)
+    await sleep(420)
+    await js(win, `(() => {
+      const b = [...document.querySelectorAll('.settings-nav button')].find(x => x.textContent.trim() === '外观')
+      b?.click()
+      return !!b
+    })()`)
+    await sleep(320)
+    const materialUi = await js(win, `(() => {
+      const opts = [...document.querySelectorAll('#set-appearance [data-bb-material-option]')].map(b => ({
+        v: b.dataset.bbMaterialOption,
+        text: b.textContent.trim(),
+        on: b.classList.contains('on')
+      }))
+      const input = document.querySelector('#batchbar-transparency-input')
+      return {
+        opts,
+        slider: input ? { value: input.value, min: input.min, max: input.max, disabled: input.disabled } : null
+      }
+    })()`)
+    check(
+      '设置页提供三种托盘材质，默认磨砂玻璃',
+      materialUi.opts.length === 3 &&
+        materialUi.opts.find((o) => o.v === 'glass')?.on === true &&
+        materialUi.opts.map((o) => o.text).join('/') === '不透明/磨砂玻璃/半透明',
+      materialUi
+    )
+    check(
+      '透度滑杆默认 30%（20–80）且可调',
+      materialUi.slider &&
+        materialUi.slider.value === '30' &&
+        materialUi.slider.min === '20' &&
+        materialUi.slider.max === '80' &&
+        !materialUi.slider.disabled,
+      materialUi.slider
+    )
+    await js(win, `document.querySelector('#set-appearance [data-bb-material-option="opaque"]')?.click()`)
+    await sleep(350)
+    const opaque = await js(win, `(() => {
+      const bar = document.querySelector('.batchbar')
+      const cs = getComputedStyle(bar)
+      const s = document.querySelector('#batchbar-transparency-input')
+      return {
+        material: bar?.dataset.bbMaterial,
+        bg: cs.backgroundColor,
+        bgImage: cs.backgroundImage,
+        backdrop: cs.backdropFilter || cs.webkitBackdropFilter,
+        color: cs.color,
+        alpha: getComputedStyle(bar).getPropertyValue('--tray-alpha').trim(),
+        tileBg: getComputedStyle(bar.querySelector('.bb-tile')).backgroundColor,
+        sliderDisabled: !!s?.disabled
+      }
+    })()`)
+    check(
+      '不透明模式：实色提亮托盘 + 无模糊 + 禁用透度',
+      opaque &&
+        opaque.material === 'opaque' &&
+        opaque.bg === 'rgb(39, 45, 60)' &&
+        opaque.bgImage === 'none' &&
+        opaque.backdrop === 'none' &&
+        opaque.alpha === '1' &&
+        opaque.tileBg === 'rgb(51, 58, 75)' &&
+        opaque.sliderDisabled,
+      opaque
+    )
+    await js(win, `document.querySelector('#set-appearance [data-bb-material-option="translucent"]')?.click()`)
+    await sleep(350)
+    const tr30 = await js(win, `(() => {
+      const bar = document.querySelector('.batchbar')
+      const cs = getComputedStyle(bar)
+      const s = document.querySelector('#batchbar-transparency-input')
+      return {
+        material: bar?.dataset.bbMaterial,
+        bg: cs.backgroundColor,
+        backdrop: cs.backdropFilter || cs.webkitBackdropFilter,
+        sliderDisabled: !!s?.disabled
+      }
+    })()`)
+    check(
+      '半透明模式：共用 30% 透度 + 不模糊',
+      tr30 &&
+        tr30.material === 'translucent' &&
+        tr30.bg === 'rgba(39, 45, 60, 0.7)' &&
+        !tr30.backdrop.includes('blur') &&
+        !tr30.sliderDisabled,
+      tr30
+    )
+    await setInput(win, '#batchbar-transparency-input', '60')
+    await sleep(350)
+    const tr60 = await js(win, `(() => {
+      const bar = document.querySelector('.batchbar')
+      const cs = getComputedStyle(bar)
+      return {
+        bg: cs.backgroundColor,
+        alpha: getComputedStyle(bar).getPropertyValue('--tray-alpha').trim(),
+        data: bar.dataset.bbTransparency,
+        backdrop: cs.backdropFilter || cs.webkitBackdropFilter
+      }
+    })()`)
+    const cfgTr = await js(win, `window.pp.getConfig()`)
+    check(
+      '调整透度到 60% 写入配置并改变半透明底色',
+      cfgTr.batchBarMaterial === 'translucent' &&
+        cfgTr.batchBarTransparency === 60 &&
+        tr60.bg === 'rgba(39, 45, 60, 0.4)' &&
+        tr60.alpha === '0.4' &&
+        tr60.data === '60',
+      { tr60, material: cfgTr.batchBarMaterial, transparency: cfgTr.batchBarTransparency }
+    )
+    await js(win, `document.querySelector('#set-appearance [data-bb-material-option="glass"]')?.click()`)
+    await sleep(350)
+    const gl60 = await js(win, `(() => {
+      const bar = document.querySelector('.batchbar')
+      const cs = getComputedStyle(bar)
+      const s = document.querySelector('#batchbar-transparency-input')
+      return {
+        material: bar?.dataset.bbMaterial,
+        bg: cs.backgroundColor,
+        backdrop: cs.backdropFilter || cs.webkitBackdropFilter,
+        sliderValue: s?.value,
+        alpha: getComputedStyle(bar).getPropertyValue('--tray-alpha').trim()
+      }
+    })()`)
+    check(
+      '切回磨砂玻璃沿用同一 60% 透度并恢复模糊',
+      gl60 &&
+        gl60.material === 'glass' &&
+        gl60.bg === 'rgba(39, 45, 60, 0.4)' &&
+        gl60.backdrop.includes('blur') &&
+        gl60.sliderValue === '60' &&
+        gl60.alpha === '0.4',
+      gl60
+    )
+    await setInput(win, '#batchbar-transparency-input', '30')
+    await sleep(300)
+    await js(win, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await sleep(320)
+    const cfgMatReset = await js(win, `window.pp.getConfig()`)
+    check(
+      '恢复磨砂玻璃 30% 并关闭设置',
+      cfgMatReset.batchBarMaterial === 'glass' && cfgMatReset.batchBarTransparency === 30,
+      { material: cfgMatReset.batchBarMaterial, transparency: cfgMatReset.batchBarTransparency }
+    )
 
     console.log('\n→ 5. 右键菜单「复制图片」')
     clipboard.clear()
@@ -427,7 +587,7 @@ app.whenReady().then(async () => {
     failed++
     console.error('✗ 验收异常：', e)
   }
-  console.log(failed ? `\n✗ 失败 ${failed} 项` : '\n✓ 0.22.2 / 0.22.0 相关验收全部通过')
+  console.log(failed ? `\n✗ 失败 ${failed} 项` : '\n✓ 0.22.3 / 0.22.2 / 0.22.0 相关验收全部通过')
   app.quit()
   setTimeout(() => process.exit(failed ? 1 : 0), 300)
 })

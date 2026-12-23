@@ -265,6 +265,9 @@ export interface WindowBounds {
   height: number
 }
 
+/** 底部批量操作托盘材质（0.22.3）：opaque 不透明 / glass 磨砂玻璃 / translucent 半透明 */
+export type BatchBarMaterial = 'opaque' | 'glass' | 'translucent'
+
 export interface AppConfig {
   /** 当前库根目录绝对路径 */
   libraryPath: string
@@ -302,6 +305,10 @@ export interface AppConfig {
   startupDefaultVersion?: number
   /** 底部批量操作栏缩放比例（0.8–1.6，默认 1.15；0.21.0） */
   batchBarScale?: number
+  /** 底部操作托盘材质（默认磨砂玻璃；0.22.3） */
+  batchBarMaterial?: BatchBarMaterial
+  /** 磨砂玻璃 / 半透明共用的透度百分比（20–80，默认 30，越高越透；不透明模式不使用；0.22.3） */
+  batchBarTransparency?: number
   /** 最后选中的集合（仅记忆，非业务数据） */
   lastCollectionId?: string
   /** 左栏是否收起（仅 UI 偏好，存 userData，不进库） */

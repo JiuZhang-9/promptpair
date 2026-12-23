@@ -63,6 +63,11 @@ export default function SettingsPanel(): React.ReactElement {
   const [aiTestMsg, setAiTestMsg] = useState('')
   const [aiTesting, setAiTesting] = useState(false)
   const [uiDraft, setUiDraft] = useState(Math.round((config.uiScale ?? 1) * 100))
+  const barMaterial = config.batchBarMaterial ?? 'glass'
+  const barTransparency = Math.max(
+    20,
+    Math.min(80, Math.round(config.batchBarTransparency ?? 30))
+  )
   const [activeSection, setActiveSection] = useState<string>('library')
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -228,8 +233,8 @@ export default function SettingsPanel(): React.ReactElement {
             />
           </Row>
           <Row
-            label="底部悬浮栏大小"
-            desc={`选中卡片后的批量操作条 · ${Math.round((config.batchBarScale ?? 1.15) * 100)}%`}
+            label="底部操作托盘大小"
+            desc={`选中卡片后的批量操作托盘 · ${Math.round((config.batchBarScale ?? 1.15) * 100)}%`}
           >
             <input
               id="batchbar-scale-input"
@@ -240,6 +245,57 @@ export default function SettingsPanel(): React.ReactElement {
               value={Math.round((config.batchBarScale ?? 1.15) * 100)}
               onChange={(e) =>
                 void applyConfig({ batchBarScale: Number(e.target.value) / 100 })
+              }
+            />
+          </Row>
+          <Row
+            label="托盘材质"
+            desc={
+              barMaterial === 'opaque'
+                ? '不透明：实色面，不透出背后内容'
+                : barMaterial === 'glass'
+                  ? '磨砂玻璃：模糊透过背景（默认）'
+                  : '半透明：直接透出背后内容，不模糊'
+            }
+          >
+            <div className="seg">
+              {(
+                [
+                  ['opaque', '不透明'],
+                  ['glass', '磨砂玻璃'],
+                  ['translucent', '半透明']
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={'seg-btn' + (barMaterial === v ? ' on' : '')}
+                  data-bb-material-option={v}
+                  onClick={() => void applyConfig({ batchBarMaterial: v })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Row>
+          <Row
+            label="托盘透度"
+            desc={
+              barMaterial === 'opaque'
+                ? `不透明模式不使用透度 · 磨砂玻璃 / 半透明共用 ${barTransparency}%`
+                : `磨砂玻璃 / 半透明共用 · ${barTransparency}%（越高越透）`
+            }
+          >
+            <input
+              id="batchbar-transparency-input"
+              type="range"
+              min={20}
+              max={80}
+              step={5}
+              value={barTransparency}
+              disabled={barMaterial === 'opaque'}
+              onChange={(e) =>
+                void applyConfig({ batchBarTransparency: Number(e.target.value) })
               }
             />
           </Row>

@@ -9177,3 +9177,169 @@ input[type='range']:active::-webkit-slider-thumb {
     min-width: calc(56px * var(--bb-scale));
   }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   0.22.3：托盘提亮 + 三种材质（不透明 / 磨砂玻璃 / 半透明）
+   默认磨砂玻璃；磨砂玻璃与半透明共用 --tray-alpha（由透度换算）。
+   不透明模式为实色面；透出模式在浅色主题下通过 backdrop-filter
+   的 brightness 压暗背景，保证浅色文字仍有足够对比度。
+   ═══════════════════════════════════════════════════════════ */
+
+.batchbar {
+  --tray-rgb: 39, 45, 60;
+  --tray-bg: rgb(var(--tray-rgb));
+  --tray-border: #3f4659;
+  --tray-line: #363d50;
+  --tray-tile: #333a4b;
+  --tray-tile-hover: #3f475b;
+  --tray-tile-border: #4c556c;
+  --tray-thumb-ring: #272d3c;
+  --tray-fg: #f8faff;
+  --tray-fg-2: #e2e8f6;
+  --tray-fg-3: #bac5da;
+  --tray-fg-4: #a4b0c8;
+  --tray-grip: #5c6781;
+  --tray-accent: #8fb2ff;
+  --tray-accent-soft: rgba(126, 166, 255, 0.19);
+  --tray-accent-hover: rgba(126, 166, 255, 0.28);
+  --tray-accent-line: rgba(145, 177, 255, 0.52);
+  --tray-accent-fg: #d7e3ff;
+  --tray-danger: #ff9c9f;
+  --tray-danger-soft: rgba(255, 99, 105, 0.16);
+  --tray-danger-line: rgba(255, 110, 116, 0.38);
+  background: var(--tray-bg);
+  border-color: var(--tray-border);
+  color: var(--tray-fg);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+[data-theme='light'] .batchbar {
+  box-shadow: 0 24px 56px rgba(16, 20, 32, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.batchbar .bb-thumbs img,
+.batchbar .bb-thumb-ph {
+  border-color: var(--tray-thumb-ring);
+}
+
+.batchbar .bb-rate,
+.batchbar .bb-size {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.batchbar .bb-rate .star {
+  color: #97a4bd;
+  opacity: 0.95;
+}
+
+.batchbar .bb-rate .star:hover,
+.batchbar .bb-rate .star.pv {
+  color: #eef3ff;
+  opacity: 1;
+}
+
+.batchbar .bb-rate .star.on {
+  color: var(--tray-accent);
+}
+
+.batchbar .bb-size-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--tray-fg);
+}
+
+.batchbar .bb-tile.danger:hover {
+  color: #ffc4c6;
+}
+
+.batchbar .bb-tile.danger:hover .ico {
+  color: #ffc4c6;
+}
+
+/* 磨砂玻璃 / 半透明：共用 --tray-alpha，表面和磁贴都改为可透底层 */
+.batchbar[data-bb-material='glass'],
+.batchbar[data-bb-material='translucent'] {
+  --tray-bg: rgba(var(--tray-rgb), var(--tray-alpha));
+  --tray-border: rgba(173, 191, 233, 0.3);
+  --tray-line: rgba(255, 255, 255, 0.14);
+  --tray-tile: rgba(255, 255, 255, 0.085);
+  --tray-tile-hover: rgba(255, 255, 255, 0.16);
+  --tray-tile-border: rgba(255, 255, 255, 0.2);
+  --tray-thumb-ring: rgba(30, 35, 47, 0.78);
+  --tray-grip: rgba(255, 255, 255, 0.36);
+  --tray-accent: #9bb9ff;
+  --tray-accent-soft: rgba(126, 166, 255, 0.23);
+  --tray-accent-hover: rgba(126, 166, 255, 0.34);
+  --tray-accent-line: rgba(156, 187, 255, 0.58);
+  --tray-accent-fg: #dbe6ff;
+  --tray-danger: #ffa5a8;
+  --tray-danger-soft: rgba(255, 99, 105, 0.22);
+  --tray-danger-line: rgba(255, 110, 116, 0.42);
+  --tray-fg-2: #e8eefc;
+  --tray-fg-3: #c8d3e8;
+  --tray-fg-4: #b6c2da;
+  --tray-scrim: rgba(14, 18, 28, 0.2);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), inset 0 0 0 2000px var(--tray-scrim),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.batchbar[data-bb-material='glass'] .bb-rate .star,
+.batchbar[data-bb-material='translucent'] .bb-rate .star {
+  color: #c5d0e4;
+}
+
+.batchbar[data-bb-material='glass'] .bb-rate,
+.batchbar[data-bb-material='glass'] .bb-size,
+.batchbar[data-bb-material='translucent'] .bb-rate,
+.batchbar[data-bb-material='translucent'] .bb-size {
+  background: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.batchbar[data-bb-material='glass'] .bb-tile.accent:hover,
+.batchbar[data-bb-material='translucent'] .bb-tile.accent:hover {
+  border-color: rgba(166, 194, 255, 0.72);
+}
+
+.batchbar[data-bb-material='glass'] {
+  -webkit-backdrop-filter: blur(24px) saturate(1.35) brightness(0.86);
+  backdrop-filter: blur(24px) saturate(1.35) brightness(0.86);
+}
+
+.batchbar[data-bb-material='translucent'] {
+  -webkit-backdrop-filter: brightness(0.86);
+  backdrop-filter: brightness(0.86);
+}
+
+[data-theme='light'] .batchbar[data-bb-material='glass'] {
+  --tray-scrim: rgba(14, 18, 28, 0.36);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2) brightness(0.64);
+  backdrop-filter: blur(24px) saturate(1.2) brightness(0.64);
+  box-shadow: 0 24px 56px rgba(16, 20, 32, 0.32), inset 0 0 0 2000px var(--tray-scrim),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+[data-theme='light'] .batchbar[data-bb-material='translucent'] {
+  --tray-scrim: rgba(14, 18, 28, 0.36);
+  -webkit-backdrop-filter: brightness(0.62);
+  backdrop-filter: brightness(0.62);
+  box-shadow: 0 24px 56px rgba(16, 20, 32, 0.3), inset 0 0 0 2000px var(--tray-scrim),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.batchbar[data-bb-material='opaque'] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 设置页：不透明模式下透度滑杆置灰 */
+.set-ctl input[type='range']:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.set-ctl input[type='range']:disabled::-webkit-slider-thumb {
+  cursor: not-allowed;
+  transform: none;
+}
+
