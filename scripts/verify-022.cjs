@@ -333,9 +333,10 @@ app.whenReady().then(async () => {
       const btn = bar.querySelector('.bb-btn')
       return {
         bg: bcs.backgroundColor,
+        bgImage: bcs.backgroundImage,
         color: bcs.color,
-        countBg: count ? getComputedStyle(count).backgroundColor : '',
-        exportBg: exportBtn ? getComputedStyle(exportBtn).backgroundColor : '',
+        countBg: count ? getComputedStyle(count).backgroundImage : '',
+        exportBg: exportBtn ? getComputedStyle(exportBtn).backgroundImage : '',
         exportColor: exportBtn ? getComputedStyle(exportBtn).color : '',
         selShadow: getComputedStyle(sel).boxShadow,
         selBorder: getComputedStyle(sel).borderColor,
@@ -344,8 +345,23 @@ app.whenReady().then(async () => {
         btnTrans: btn ? getComputedStyle(btn).transitionProperty : ''
       }
     })()`)
-    check('批量条改为高亮反相浅色底', style && style.bg === 'rgb(243, 245, 250)' && style.color === 'rgb(20, 22, 27)', style)
-    check('选中数量徽标与导出按钮使用强调色', style && style.countBg === 'rgb(47, 107, 255)' && style.exportBg === 'rgb(47, 107, 255)', style)
+    check(
+      '批量条深色渐变高亮（暗色主题不再纯白）',
+      style &&
+        style.bg === 'rgba(0, 0, 0, 0)' &&
+        style.bgImage.includes('linear-gradient') &&
+        style.color === 'rgb(243, 246, 255)' &&
+        !style.bgImage.includes('243, 245, 250'),
+      style
+    )
+    check(
+      '选中数量徽标与导出按钮使用强调色渐变',
+      style &&
+        style.countBg.includes('linear-gradient') &&
+        style.exportBg.includes('linear-gradient') &&
+        style.exportColor === 'rgb(255, 255, 255)',
+      style
+    )
     check('选中卡片使用强调色描边与光晕', style && style.selBorder === 'rgb(122, 162, 255)' && style.selShadow.includes('122, 162, 255'), style)
     check('批量条 / 选中卡片 / 按钮具备动效', style && style.barAnim.includes('bbIn') && style.selAnim.includes('cardSel') && style.btnTrans.includes('scale'), style)
     await shot(win, '022-04-batchbar-bright')
