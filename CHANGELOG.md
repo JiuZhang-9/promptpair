@@ -52,7 +52,7 @@
 - `main/index.ts`：托盘菜单新增「开机自动启动」开关；配置变化通过 `config:changed` 同步给主窗口；`main/preload` 事件白名单同步
 - `components/BatchBar.tsx` / `SettingsPanel.tsx`：批量条 `A− / A＋` 与设置页滑杆；`components/Viewer.tsx` / `EntryEditor.tsx` / `ParamEditor.tsx`：右栏重排、MJ 条件显示与通用参数编辑
 - `Gallery.tsx`：焦点滚动 effect 改为由 `focusScrollTick` 驱动；侧栏链路删除旧的宽度动画依赖
-- 验收：新增 `scripts/verify-021.cjs`（侧栏零位移 / 点击露边卡不滚动 / 自启迁移与设置开关 / 底部栏缩放与落盘 / 右栏顺序、负向折叠、MJ 条件显示、关联大图）；同步更新 `verify-ui` / `verify-013` / `verify-019`；`npm run typecheck`、`npm run build`、`verify-021` / `verify-ui` / `verify-019` / `verify-014` / `verify-013` / `verify-015` / `verify-017` / `verify-readability` / `verify-keys` 通过
+- 验收：新增 `scripts/verify-021.cjs`（侧栏零位移 / 点击露边卡不滚动 / 自启迁移与设置开关 / 底部栏缩放与落盘 / 右栏顺序、负向折叠、MJ 条件显示、关联大图）；同步更新 `verify-ui` / `verify-013` / `verify-019`；`npm run typecheck`、`npm run build`、`verify-021` / `verify-ui` / `verify-019` / `verify-014` / `verify-013` / `verify-015` / `verify-017` / `verify-readability` / `verify-keys` 通过；发版后以实际安装的 0.21.0 在隔离 userData 下复验全部五项通过
 
 ---
 
