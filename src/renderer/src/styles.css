@@ -6,7 +6,7 @@
 
 :root,
 [data-theme='dark'] {
-  --sidebar-w: 244px;
+  --sidebar-w: 228px;
   --detail-w: 410px;
   /* 端点不顶死：黑不上纯黑、白不下纯白，层次靠中间灰阶过渡 */
   --bg: #131315;
@@ -770,27 +770,29 @@ input[type='range']:hover::-webkit-slider-thumb {
 /* ═══════════ 侧栏 ═══════════ */
 
 .sidebar {
-  /* 0.21.0：左栏改为覆盖式抽屉，不再占据画廊布局宽度；Ctrl+B 只滑出/滑入侧栏，
-     右侧画布与卡片位置完全不动（不重排列数） */
+  /* 0.21.1：真正的覆盖式抽屉。画布始终满宽，侧栏展开时浮在画布左侧上方、收起时滑出；
+     不占布局、不留空白条，卡片位置全程不动 */
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
-  width: var(--sidebar-w, 244px);
+  width: var(--sidebar-w, 228px);
   z-index: 28;
   background: var(--surface);
   border-right: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  transition: transform 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   will-change: transform;
 }
 
 .main.sidebar-collapsed .sidebar {
   transform: translateX(-100%);
   border-right-color: transparent;
+  box-shadow: none;
 }
 
 .lib-card {
@@ -1209,8 +1211,8 @@ input[type='range']:hover::-webkit-slider-thumb {
 .gallery-wrap {
   flex: 1;
   min-width: 0;
-  /* 左侧永远给侧栏保留固定的画布起点：侧栏开合不会改变画廊宽度和卡片位置 */
-  margin-left: var(--sidebar-w, 244px);
+  /* 0.21.1：画廊始终满宽铺在侧栏下方；侧栏开合只改变覆盖关系，不改变画廊宽高和卡片位置 */
+  margin-left: 0;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -3992,18 +3994,18 @@ body {
 }
 
 :root {
-  --sidebar-w: 244px;
+  --sidebar-w: 228px;
   --detail-w: 410px;
 }
 
 .batchbar {
-  left: calc(var(--sidebar-w) + (100vw - var(--sidebar-w)) / 2);
-  max-width: calc(100vw - var(--sidebar-w) - 32px);
+  left: 50%;
+  max-width: calc(100vw - 32px);
 }
 
 .batchbar.with-detail {
-  left: calc(var(--sidebar-w) + (100vw - var(--sidebar-w) - var(--detail-w)) / 2);
-  max-width: calc(100vw - var(--sidebar-w) - var(--detail-w) - 32px);
+  left: calc((100vw - var(--detail-w)) / 2);
+  max-width: calc(100vw - var(--detail-w) - 32px);
   height: auto;
   min-height: 50px;
   padding: 6px 12px;
@@ -4078,7 +4080,7 @@ body {
 }
 
 .sidebar {
-  width: 252px;
+  width: var(--sidebar-w, 228px);
 }
 
 .lib-card {

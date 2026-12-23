@@ -334,7 +334,7 @@ app.whenReady().then(async () => {
     const beforeSize = await js(win, `window.pp.getConfig().then(c => c.thumbSize)`)
     const wheelPoint = await js(
       win,
-      `(() => { const r = document.querySelector('.gallery-scroll').getBoundingClientRect(); return { x: Math.round(r.left + 100), y: Math.round(r.top + 100) } })()`
+      `(() => { const r = document.querySelector('.gallery-scroll').getBoundingClientRect(); return { x: Math.round(r.left + Math.min(r.width - 100, 600)), y: Math.round(r.top + 100) } })()`
     )
     win.webContents.sendInputEvent({
       type: 'mouseWheel',

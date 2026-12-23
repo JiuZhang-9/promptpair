@@ -139,11 +139,15 @@ app.whenReady().then(async () => {
         const c = document.querySelector('.card')?.getBoundingClientRect()
         const g = document.querySelector('.gallery-wrap')?.getBoundingClientRect()
         const side = document.querySelector('.sidebar')
+        const sr = side?.getBoundingClientRect()
+        const cards = [...document.querySelectorAll('.card')].map(x => x.getBoundingClientRect())
         return {
           x: c?.left ?? 0, y: c?.top ?? 0, w: c?.width ?? 0,
-          gx: g?.left ?? 0, gw: g?.width ?? 0,
+          gx: g?.left ?? 0, gw: g?.width ?? 0, iw: innerWidth,
           cols: document.querySelector('.vrow')?.children.length ?? 0,
-          pos: side ? getComputedStyle(side).position : ''
+          pos: side ? getComputedStyle(side).position : '',
+          sideRight: sr?.right ?? 0,
+          straddle: sr ? cards.filter(r => r.left < sr.right - 0.5 && r.right > sr.right + 0.5).length : 0
         }
       })()`)
     const m0 = await metrics()
@@ -153,9 +157,16 @@ app.whenReady().then(async () => {
     const m1 = await metrics()
     check('Ctrl+B 收起侧栏', collapsed)
     check('侧栏为浮层抽屉（absolute）', m0.pos === 'absolute', m0.pos)
+    check('画廊满宽铺在侧栏下方（无预留空白条）', Math.abs(m0.gx) <= 0.5 && Math.abs(m0.gw - m0.iw) <= 1, {
+      gx: m0.gx, gw: m0.gw, iw: m0.iw
+    })
+    check('展开时侧栏不切半张卡片', m0.straddle === 0, { sideRight: m0.sideRight, straddle: m0.straddle })
     check('收起后卡片位置不变', Math.abs(m1.x - m0.x) <= 0.5 && Math.abs(m1.y - m0.y) <= 0.5, { m0, m1 })
     check('收起后卡片宽度不变', Math.abs(m1.w - m0.w) <= 0.5, { w0: m0.w, w1: m1.w })
     check('收起后画布位置与宽度不变', Math.abs(m1.gx - m0.gx) <= 0.5 && Math.abs(m1.gw - m0.gw) <= 0.5, { m0, m1 })
+    check('收起后侧栏完全滑出、无左侧空白遮挡', m1.sideRight <= 0.5 && Math.abs(m1.gx) <= 0.5 && Math.abs(m1.gw - m1.iw) <= 1, {
+      sideRight: m1.sideRight, gx: m1.gx, gw: m1.gw, iw: m1.iw
+    })
     check('收起后列数不变（不重排）', m1.cols === m0.cols, { c0: m0.cols, c1: m1.cols })
     await shot(win, '021-02-sidebar-collapsed')
     await js(win, `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true }))`)
