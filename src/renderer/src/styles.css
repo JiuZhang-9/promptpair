@@ -6,7 +6,7 @@
 
 :root,
 [data-theme='dark'] {
-  --sidebar-w: 228px;
+  --sidebar-w: 232px;
   --detail-w: 410px;
   /* 端点不顶死：黑不上纯黑、白不下纯白，层次靠中间灰阶过渡 */
   --bg: #131315;
@@ -776,7 +776,7 @@ input[type='range']:hover::-webkit-slider-thumb {
   left: 0;
   top: 0;
   bottom: 0;
-  width: var(--sidebar-w, 228px);
+  width: var(--sidebar-w, 232px);
   z-index: 28;
   background: var(--surface);
   border-right: 1px solid var(--line);
@@ -3531,7 +3531,7 @@ button.mini-tag.on {
 /* 窄屏 */
 @media (max-width: 1180px) {
   :root {
-    --sidebar-w: 228px;
+    --sidebar-w: 232px;
     --detail-w: 364px;
   }
   .detail {
@@ -3994,7 +3994,7 @@ body {
 }
 
 :root {
-  --sidebar-w: 228px;
+  --sidebar-w: 232px;
   --detail-w: 410px;
 }
 
@@ -4080,7 +4080,7 @@ body {
 }
 
 .sidebar {
-  width: var(--sidebar-w, 228px);
+  width: var(--sidebar-w, 232px);
 }
 
 .lib-card {
@@ -4341,7 +4341,7 @@ body {
 
 @media (max-width: 1180px) {
   :root {
-    --sidebar-w: 228px;
+    --sidebar-w: 232px;
     --detail-w: 364px;
   }
 

@@ -13,10 +13,11 @@ import {
 import { parseQuery } from '../query'
 import { copyVariants, isMjEntry, variantText, type CopyVariant } from '../../../shared/copyVariants'
 import { taskLabel } from '../../../shared/modes'
+import { GRID_GAP, GRID_PAD, sidebarMetrics } from '../layout'
 import { Empty, Icon, Stars, copyText, formatClock } from './ui'
 
-const PAD = 18
-const GAP = 14
+const PAD = GRID_PAD
+const GAP = GRID_GAP
 const TEXT_H = 100
 
 interface MarqueeRect {
@@ -481,9 +482,10 @@ export default function Gallery(): React.ReactElement {
     }
   }, [])
 
-  // 卡片宽度固定为缩略图尺寸：左右栏收放只增减列数，卡片本身不缩放
+  // 卡片宽度固定为缩略图尺寸；左侧覆层对齐后，开合侧栏只改变覆盖关系，不重排卡片
   const cardW = Math.max(90, thumbSize)
-  const cols = Math.max(1, Math.floor((viewport.w - PAD * 2 + GAP) / (cardW + GAP)))
+  const { leftPad } = sidebarMetrics(cardW)
+  const cols = Math.max(1, Math.floor((viewport.w - leftPad - PAD + GAP) / (cardW + GAP)))
   const rowH = cardW + TEXT_H + GAP
   const rows = Math.ceil(entries.length / cols)
   const totalH = rows * rowH + PAD * 2
@@ -502,12 +504,12 @@ export default function Gallery(): React.ReactElement {
       const h = imgH + TEXT_H
       let c = 0
       for (let i = 1; i < colH.length; i++) if (colH[i] < colH[c]) c = i
-      pos.push({ x: PAD + c * (cardW + GAP), y: colH[c], h, imgH })
+      pos.push({ x: leftPad + c * (cardW + GAP), y: colH[c], h, imgH })
       colH[c] = colH[c] + h + GAP
     }
     const total = Math.max(PAD, ...colH, PAD) + PAD
     return { pos, total }
-  }, [masonry, entries, assets, cardW, cols])
+  }, [masonry, entries, assets, cardW, cols, leftPad])
 
   const startRow = Math.max(0, Math.floor((scrollTop - PAD) / rowH) - 2)
   const endRow = Math.min(rows, Math.ceil((scrollTop + viewport.h - PAD) / rowH) + 2)
@@ -616,13 +618,13 @@ export default function Gallery(): React.ReactElement {
         }
         return out
       }
-      const c0 = Math.max(0, Math.floor((x0 - PAD) / (cardW + GAP)))
-      const c1 = Math.min(cols - 1, Math.floor((x1 - PAD) / (cardW + GAP)))
+      const c0 = Math.max(0, Math.floor((x0 - leftPad) / (cardW + GAP)))
+      const c1 = Math.min(cols - 1, Math.floor((x1 - leftPad) / (cardW + GAP)))
       const r0 = Math.max(0, Math.floor((y0 - PAD) / rowH))
       const r1 = Math.min(rows - 1, Math.floor((y1 - PAD) / rowH))
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
-          const cardLeft = PAD + c * (cardW + GAP)
+          const cardLeft = leftPad + c * (cardW + GAP)
           const cardRight = cardLeft + cardW
           const cardTop = PAD + r * rowH
           const cardBottom = cardTop + cardW + TEXT_H
@@ -633,7 +635,7 @@ export default function Gallery(): React.ReactElement {
       }
       return out
     },
-    [entries, cols, cardW, rowH, rows, masonry, mLayout]
+    [entries, cols, cardW, rowH, rows, masonry, mLayout, leftPad]
   )
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
@@ -903,7 +905,7 @@ export default function Gallery(): React.ReactElement {
                 <div
                   key={row}
                   className="vrow"
-                  style={{ top: PAD + row * rowH, left: PAD, gap: GAP }}
+                  style={{ top: PAD + row * rowH, left: leftPad, gap: GAP }}
                 >
                   {rowItems.map((entry, ci) => {
                     const index = from + ri * cols + ci

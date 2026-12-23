@@ -141,12 +141,14 @@ app.whenReady().then(async () => {
         const side = document.querySelector('.sidebar')
         const sr = side?.getBoundingClientRect()
         const cards = [...document.querySelectorAll('.card')].map(x => x.getBoundingClientRect())
+        const after = sr ? cards.filter(r => r.left >= sr.right - 0.5).map(r => r.left) : []
         return {
           x: c?.left ?? 0, y: c?.top ?? 0, w: c?.width ?? 0,
           gx: g?.left ?? 0, gw: g?.width ?? 0, iw: innerWidth,
           cols: document.querySelector('.vrow')?.children.length ?? 0,
           pos: side ? getComputedStyle(side).position : '',
           sideRight: sr?.right ?? 0,
+          gap: after.length ? Math.min(...after) - (sr?.right ?? 0) : -1,
           straddle: sr ? cards.filter(r => r.left < sr.right - 0.5 && r.right > sr.right + 0.5).length : 0
         }
       })()`)
@@ -161,6 +163,10 @@ app.whenReady().then(async () => {
       gx: m0.gx, gw: m0.gw, iw: m0.iw
     })
     check('展开时侧栏不切半张卡片', m0.straddle === 0, { sideRight: m0.sideRight, straddle: m0.straddle })
+    check('侧栏右缘与首张可见卡片无缝贴合（无空隙白条）', Math.abs(m0.gap) <= 0.5, {
+      sideRight: m0.sideRight,
+      gap: m0.gap
+    })
     check('收起后卡片位置不变', Math.abs(m1.x - m0.x) <= 0.5 && Math.abs(m1.y - m0.y) <= 0.5, { m0, m1 })
     check('收起后卡片宽度不变', Math.abs(m1.w - m0.w) <= 0.5, { w0: m0.w, w1: m1.w })
     check('收起后画布位置与宽度不变', Math.abs(m1.gx - m0.gx) <= 0.5 && Math.abs(m1.gw - m0.gw) <= 0.5, { m0, m1 })
@@ -173,6 +179,38 @@ app.whenReady().then(async () => {
     await sleep(450)
     const m2 = await metrics()
     check('展开后卡片位置不变', Math.abs(m2.x - m0.x) <= 0.5 && Math.abs(m2.y - m0.y) <= 0.5 && m2.cols === m0.cols, { m0, m2 })
+
+    console.log('\n→ 1b. 不同卡片宽度下侧栏仍然无缝对齐（不切卡 / 不留白条）')
+    const alignments = await js(win, `(async () => {
+      const sc = document.querySelector('.gallery-scroll')
+      const wheel = (dy) => sc.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, ctrlKey: true, bubbles: true, cancelable: true }))
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+      const measure = () => {
+        const s = document.querySelector('.sidebar').getBoundingClientRect()
+        const cards = [...document.querySelectorAll('.card')].map(x => x.getBoundingClientRect())
+        const vis = cards.filter(r => r.left >= s.right - 0.5)
+        return {
+          thumb: Math.round(cards[0]?.width ?? 0),
+          side: Math.round(s.right),
+          gap: vis.length ? Math.round((Math.min(...vis.map(r => r.left)) - s.right) * 10) / 10 : null,
+          straddle: cards.filter(r => r.left < s.right - 0.5 && r.right > s.right + 0.5).length
+        }
+      }
+      const out = []
+      for (let i = 0; i < 4; i++) wheel(100)
+      await sleep(300)
+      for (let i = 0; i < 14; i++) {
+        out.push(measure())
+        wheel(-100)
+        await sleep(140)
+      }
+      for (let i = 0; i < 9; i++) wheel(100)
+      await sleep(450)
+      return out
+    })()`)
+    const badAlign = alignments.filter((a) => a.gap == null || Math.abs(a.gap) > 0.5 || a.straddle !== 0)
+    check('120–380px 全部卡片宽度都无缝贴合（14 档）', alignments.length === 14 && badAlign.length === 0, badAlign.slice(0, 4))
+    check('测试后缩略图恢复 200px', alignments[alignments.length - 1]?.thumb === 380 && (await js(win, `window.pp.getConfig().then(c => c.thumbSize)`)) === 200, alignments[alignments.length - 1])
 
     console.log('\n→ 2. 点击底部露边卡片不滚动跳动')
     // 缩窄到最小窗宽 → 9 条演示记录排 3 行，出现可滚动区域，便于制造「底部仅露边卡片」

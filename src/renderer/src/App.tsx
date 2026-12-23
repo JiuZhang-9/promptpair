@@ -15,6 +15,7 @@ import SettingsPanel from './components/SettingsPanel'
 import ShortcutsHelp from './components/ShortcutsHelp'
 import { Icon, Modal, copyText } from './components/ui'
 import { copyVariants } from '../../shared/copyVariants'
+import { sidebarMetrics } from './layout'
 
 function allTextForEntry(entry: PromptEntry): string {
   const rows: [string, string][] = []
@@ -238,6 +239,7 @@ export default function App(): React.ReactElement {
   const fatal = useStore((s) => s.fatal)
   const init = useStore((s) => s.init)
   const selectedIds = useStore((s) => s.selectedIds)
+  const thumbSize = useStore((s) => s.thumbSize)
   const clearSelection = useStore((s) => s.clearSelection)
   const removeEntries = useStore((s) => s.removeEntries)
   const startCreate = useStore((s) => s.startCreate)
@@ -615,11 +617,16 @@ export default function App(): React.ReactElement {
   }
 
   const rightOpen = panel === 'dups' || panel === 'tags' || panel === 'models'
+  // 侧栏宽度跟随卡片网格边界：展开时正好盖住完整列，右边缘贴住下一列，不留缝也不切卡
+  const sidebarW = sidebarMetrics(Math.max(90, thumbSize)).sidebarW
 
   return (
     <div className="app">
       <TopBar />
-      <div className={'main' + (sidebarCollapsed ? ' sidebar-collapsed' : '')}>
+      <div
+        className={'main' + (sidebarCollapsed ? ' sidebar-collapsed' : '')}
+        style={{ '--sidebar-w': sidebarW + 'px' } as React.CSSProperties}
+      >
         <Sidebar />
         <Gallery />
         <div
