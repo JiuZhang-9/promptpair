@@ -13,7 +13,7 @@ import {
 import { parseQuery } from '../query'
 import { copyVariants, isMjEntry, variantText, type CopyVariant } from '../../../shared/copyVariants'
 import { taskLabel } from '../../../shared/modes'
-import { GRID_GAP, GRID_PAD, sidebarMetrics } from '../layout'
+import { GRID_GAP, GRID_PAD, galleryMetrics } from '../layout'
 import { Empty, Icon, Stars, copyText, formatClock } from './ui'
 
 const PAD = GRID_PAD
@@ -472,7 +472,7 @@ export default function Gallery(): React.ReactElement {
       timer = setTimeout(() => {
         timer = null
         measure()
-      }, 200)
+      }, 120)
     })
     ro.observe(el)
     measure()
@@ -482,15 +482,21 @@ export default function Gallery(): React.ReactElement {
     }
   }, [])
 
-  // 卡片宽度固定为缩略图尺寸；左侧覆层对齐后，开合侧栏只改变覆盖关系，不重排卡片
-  const cardW = Math.max(90, thumbSize)
-  const { leftPad } = sidebarMetrics(cardW)
-  const cols = Math.max(1, Math.floor((viewport.w - leftPad - PAD + GAP) / (cardW + GAP)))
+  // 卡片宽度以缩略图大小为基准，列宽吸收余量铺满画布，右侧不再留空白；
+  // 左栏宽度随实际卡片列边界同步，开合侧栏只改变覆盖关系，不重排卡片
+  const { cardW, cols, sidebarW } = galleryMetrics(viewport.w, thumbSize)
+  const leftPad = PAD
   const rowH = cardW + TEXT_H + GAP
   const rows = Math.ceil(entries.length / cols)
   const totalH = rows * rowH + PAD * 2
 
   const masonry = galleryLayout === 'masonry'
+
+  // 侧栏宽度跟随实际卡片列边界（App 只负责 .main 容器）
+  useLayoutEffect(() => {
+    const main = wrapRef.current?.closest('.main') as HTMLElement | null
+    if (main) main.style.setProperty('--sidebar-w', `${sidebarW}px`)
+  }, [sidebarW])
 
   // 瀑布流：按首图纵横比逐个放入最矮列，记录每张卡的绝对位置
   const mLayout = useMemo(() => {

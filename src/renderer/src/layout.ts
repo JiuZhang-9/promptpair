@@ -1,38 +1,56 @@
 /**
- * 画廊与左侧覆盖抽屉的几何约定（0.21.2）。
+ * 画廊与左侧覆盖抽屉的几何约定（0.21.3）。
  *
- * 约束：Ctrl+B 开合侧栏时，画廊宽度、卡片坐标和列数完全不变；
- * 侧栏展开时正好盖住整数列卡片，右边缘与下一列卡片左边缘对齐——
- * 既不切半张卡，也不在侧栏和卡片之间留下任何空白条。
+ * 约束：
+ * - 卡片宽度以「缩略图大小」为目标，但列宽会吸收余量：在「当前列数」和「多一列」之间
+ *   选择更接近目标宽度的一种，铺满画布左右（仅保留 18px 边距），右侧不再留大块空白。
+ * - Ctrl+B 开合侧栏不改变画布宽度 / 列数 / 卡片位置，因此不会重排。
+ * - 侧栏宽度永远等于 `18 + k × (实际卡片宽 + 14)`，右边缘正好落在卡片列边界：
+ *   展开时覆盖整数列、不切半张卡、不留下任何细缝；收起后直接露出。
  */
 export const GRID_PAD = 18
 export const GRID_GAP = 14
-/** 默认卡片 200px 时：18 + 200 + 14 = 232，正好是第一列右边 + 间隙 */
-export const SIDEBAR_BASE = GRID_PAD + 200 + GRID_GAP
+/** 侧栏最小合理宽度（避免卡片很小时侧栏过窄） */
+export const SIDEBAR_MIN = 220
 
-export interface SidebarMetrics {
-  /** 侧栏宽度（px），右边缘永远对齐某一列卡片的左边缘 */
+export interface GalleryMetrics {
+  /** 实际卡片宽度（px），由可用宽度和列数摊平得到，铺满画布 */
+  cardW: number
+  /** 列数 */
+  cols: number
+  /** 侧栏宽度（px），右边缘永远对齐某列卡片左边缘 */
   sidebarW: number
-  /** 网格左起点（px）；卡片宽度变化时微调，使列边界仍与侧栏右边缘重合 */
-  leftPad: number
-  /** 侧栏盖住的完整列数（至少 0；默认卡片为 1） */
+  /** 侧栏盖住的完整列数（至少 1） */
   colsUnder: number
+  /** 画廊左起点（固定为 GRID_PAD） */
+  leftPad: number
 }
 
-export function sidebarMetrics(cardW: number): SidebarMetrics {
-  const band = cardW + GRID_GAP
-  const colsUnder = Math.floor((SIDEBAR_BASE - GRID_PAD) / band)
-  if (colsUnder >= 1) {
-    return {
-      sidebarW: SIDEBAR_BASE,
-      leftPad: SIDEBAR_BASE - colsUnder * band,
-      colsUnder
-    }
+/** 给定可用宽度（已扣除左右边距）与目标宽度，选列数并摊平卡片宽度 */
+function fitColumns(available: number, target: number): { cols: number; cardW: number } {
+  const avail = Math.max(1, available)
+  const want = Math.max(90, target)
+  const base = Math.max(1, Math.floor((avail + GRID_GAP) / (want + GRID_GAP)))
+  const widthFor = (n: number): number => (avail - (n - 1) * GRID_GAP) / n
+  const wBase = widthFor(base)
+  const wUp = widthFor(base + 1)
+  if (wUp >= 80 && Math.abs(wUp - want) < Math.abs(wBase - want)) {
+    return { cols: base + 1, cardW: wUp }
   }
-  // 卡片比侧栏还宽：侧栏加宽到正好一列，仍然不切卡、不留缝
+  return { cols: base, cardW: wBase }
+}
+
+export function galleryMetrics(viewportW: number, thumbSize: number): GalleryMetrics {
+  const cardTarget = Math.max(90, thumbSize)
+  const { cols, cardW } = fitColumns(viewportW - GRID_PAD * 2, cardTarget)
+  const band = cardW + GRID_GAP
+  const colsUnder = Math.max(1, Math.ceil((SIDEBAR_MIN - GRID_PAD) / band))
+  const sidebarW = GRID_PAD + colsUnder * band
   return {
-    sidebarW: GRID_PAD + band,
-    leftPad: GRID_PAD,
-    colsUnder: 0
+    cardW,
+    cols,
+    sidebarW,
+    colsUnder,
+    leftPad: GRID_PAD
   }
 }

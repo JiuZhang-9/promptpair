@@ -77,6 +77,13 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
+  try {
+    win.webContents.setBackgroundThrottling(false)
+    win.show()
+    win.focus()
+  } catch {
+    /* ignore */
+  }
   win.setSize(1440, 900)
   await sleep(700)
   try {
@@ -122,16 +129,18 @@ app.whenReady().then(async () => {
     await js(win, `(() => {
       const row = [...document.querySelectorAll('#set-startup .set-row')].find(x => x.textContent.includes('开机自动启动'))
       row?.querySelector('.toggle-row')?.click()
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       return true
     })()`)
-    await sleep(350)
+    await sleep(450)
     const cfg2 = await js(win, `window.pp.getConfig()`)
     check('关闭自启保留托盘默认', cfg2.launchAtLogin === false && cfg2.startMinimized === true, {
       launchAtLogin: cfg2.launchAtLogin,
       startMinimized: cfg2.startMinimized
     })
     await shot(win, '021-01-settings')
+    await js(win, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await sleep(400)
+    check('设置弹窗已关闭', (await js(win, `!document.querySelector('.overlay')`)) === true)
 
     console.log('\n→ 1. Ctrl+B 侧栏开合零位移')
     const metrics = () =>
@@ -142,6 +151,9 @@ app.whenReady().then(async () => {
         const sr = side?.getBoundingClientRect()
         const cards = [...document.querySelectorAll('.card')].map(x => x.getBoundingClientRect())
         const after = sr ? cards.filter(r => r.left >= sr.right - 0.5).map(r => r.left) : []
+        const sc = document.querySelector('.gallery-scroll')
+        const scr = sc?.getBoundingClientRect()
+        const maxRight = cards.length ? Math.max(...cards.map(r => r.right)) : 0
         return {
           x: c?.left ?? 0, y: c?.top ?? 0, w: c?.width ?? 0,
           gx: g?.left ?? 0, gw: g?.width ?? 0, iw: innerWidth,
@@ -149,7 +161,8 @@ app.whenReady().then(async () => {
           pos: side ? getComputedStyle(side).position : '',
           sideRight: sr?.right ?? 0,
           gap: after.length ? Math.min(...after) - (sr?.right ?? 0) : -1,
-          straddle: sr ? cards.filter(r => r.left < sr.right - 0.5 && r.right > sr.right + 0.5).length : 0
+          straddle: sr ? cards.filter(r => r.left < sr.right - 0.5 && r.right > sr.right + 0.5).length : 0,
+          rightPad: sc ? sc.clientWidth - (maxRight - scr.left) : -1
         }
       })()`)
     const m0 = await metrics()
@@ -166,6 +179,9 @@ app.whenReady().then(async () => {
     check('侧栏右缘与首张可见卡片无缝贴合（无空隙白条）', Math.abs(m0.gap) <= 0.5, {
       sideRight: m0.sideRight,
       gap: m0.gap
+    })
+    check('画廊铺满右侧（只剩 18px 内边距，无大块空白）', Math.abs(m0.rightPad - 18) <= 1.5, {
+      rightPad: m0.rightPad
     })
     check('收起后卡片位置不变', Math.abs(m1.x - m0.x) <= 0.5 && Math.abs(m1.y - m0.y) <= 0.5, { m0, m1 })
     check('收起后卡片宽度不变', Math.abs(m1.w - m0.w) <= 0.5, { w0: m0.w, w1: m1.w })
@@ -187,13 +203,17 @@ app.whenReady().then(async () => {
       const sleep = (ms) => new Promise(r => setTimeout(r, ms))
       const measure = () => {
         const s = document.querySelector('.sidebar').getBoundingClientRect()
+        const sc = document.querySelector('.gallery-scroll')
+        const scr = sc.getBoundingClientRect()
         const cards = [...document.querySelectorAll('.card')].map(x => x.getBoundingClientRect())
         const vis = cards.filter(r => r.left >= s.right - 0.5)
+        const maxRight = cards.length ? Math.max(...cards.map(r => r.right)) : 0
         return {
           thumb: Math.round(cards[0]?.width ?? 0),
           side: Math.round(s.right),
           gap: vis.length ? Math.round((Math.min(...vis.map(r => r.left)) - s.right) * 10) / 10 : null,
-          straddle: cards.filter(r => r.left < s.right - 0.5 && r.right > s.right + 0.5).length
+          straddle: cards.filter(r => r.left < s.right - 0.5 && r.right > s.right + 0.5).length,
+          rightPad: Math.round((sc.clientWidth - (maxRight - scr.left)) * 10) / 10
         }
       }
       const out = []
@@ -202,16 +222,32 @@ app.whenReady().then(async () => {
       for (let i = 0; i < 14; i++) {
         out.push(measure())
         wheel(-100)
-        await sleep(140)
+        await sleep(260)
       }
       for (let i = 0; i < 9; i++) wheel(100)
-      await sleep(450)
+      await sleep(500)
       return out
     })()`)
     const badAlign = alignments.filter((a) => a.gap == null || Math.abs(a.gap) > 0.5 || a.straddle !== 0)
+    // 演示库只有 9 条：目标 120px 时列数 11 > 9，右侧空列属于「内容不够」，不算布局留白
+    const badFill = alignments.filter((a) => a.thumb >= 130 && Math.abs(a.rightPad - 18) > 1.5)
     check('120–380px 全部卡片宽度都无缝贴合（14 档）', alignments.length === 14 && badAlign.length === 0, badAlign.slice(0, 4))
-    check('测试后缩略图恢复 200px', alignments[alignments.length - 1]?.thumb === 380 && (await js(win, `window.pp.getConfig().then(c => c.thumbSize)`)) === 200, alignments[alignments.length - 1])
+    check('120–380px 全部档位都铺满右侧（无大块空白）', badFill.length === 0, badFill.slice(0, 4))
+    check('测试后缩略图恢复 200px（配置）', (await js(win, `window.pp.getConfig().then(c => c.thumbSize)`)) === 200, alignments[alignments.length - 1])
+    await js(win, `document.querySelector('[title="瀑布流（按图片原始比例）"]')?.click()`)
+    await sleep(450)
+    const mm = await metrics()
+    check('瀑布流也铺满右侧（rightPad≈18、侧栏无缝）', Math.abs(mm.rightPad - 18) <= 1.5 && Math.abs(mm.gap) <= 0.5 && mm.straddle === 0, mm)
+    await js(win, `document.querySelector('[title="对齐网格"]')?.click()`)
+    await sleep(350)
 
+    // 露边卡片测试需要滚动：缩窄到 1040 后先把目标卡片调大（380），产生 3 行；测完恢复 200
+    await js(win, `(async () => {
+      const sc = document.querySelector('.gallery-scroll')
+      for (let i = 0; i < 9; i++) sc.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }))
+      await new Promise(r => setTimeout(r, 450))
+      return true
+    })()`)
     console.log('\n→ 2. 点击底部露边卡片不滚动跳动')
     // 缩窄到最小窗宽 → 9 条演示记录排 3 行，出现可滚动区域，便于制造「底部仅露边卡片」
     win.setSize(1040, 900)
@@ -257,6 +293,13 @@ app.whenReady().then(async () => {
       check('点击后卡片位置不跳动', Math.abs(after.top - partial.top) <= 0.5, { before: partial.top, after: after.top })
       check('单击只选中不打开查看器', after.sel === true && after.viewer === false, after)
     }
+    // 恢复 200px 卡片再测其它项
+    await js(win, `(async () => {
+      const sc = document.querySelector('.gallery-scroll')
+      for (let i = 0; i < 9; i++) sc.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, bubbles: true, cancelable: true }))
+      await new Promise(r => setTimeout(r, 450))
+      return true
+    })()`)
 
     console.log('\n→ 4. 底部悬浮栏大小可调')
     win.setSize(1440, 900)
