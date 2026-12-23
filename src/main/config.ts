@@ -82,6 +82,11 @@ export class Config {
       : 480
     const bb = Number(cfg.batchBarScale)
     cfg.batchBarScale = Number.isFinite(bb) ? Math.max(0.8, Math.min(1.6, bb)) : 1.15
+    if (raw.sidebarWidth != null) {
+      const sw = Number(raw.sidebarWidth)
+      if (Number.isFinite(sw) && sw > 0) cfg.sidebarWidth = Math.max(212, Math.min(560, Math.round(sw)))
+      else delete cfg.sidebarWidth
+    }
     return cfg
   }
 
@@ -109,6 +114,14 @@ export class Config {
     if (next.batchBarScale != null) {
       const n = Number(next.batchBarScale)
       next.batchBarScale = Number.isFinite(n) ? Math.max(0.8, Math.min(1.6, n)) : 1.15
+    }
+    if ('sidebarWidth' in next) {
+      const n = Number(next.sidebarWidth)
+      if (Number.isFinite(n) && n > 0) next.sidebarWidth = Math.max(212, Math.min(560, Math.round(n)))
+      else {
+        delete next.sidebarWidth
+        delete this.data.sidebarWidth
+      }
     }
     Object.assign(this.data, next)
     this.save()

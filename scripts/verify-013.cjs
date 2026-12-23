@@ -225,7 +225,11 @@ app.whenReady().then(async () => {
     const geom = await js(
       win,
       `(() => {
-        const card = document.querySelector('.card')
+        const side = document.querySelector('.sidebar')?.getBoundingClientRect()
+        const card = [...document.querySelectorAll('.card')].find((c) => {
+          const r = c.getBoundingClientRect()
+          return !side || r.left >= side.right + 2
+        }) || document.querySelector('.card')
         const btn = card.querySelector('[data-copy="prompt"]')
         const c = card.getBoundingClientRect()
         const b = btn.getBoundingClientRect()

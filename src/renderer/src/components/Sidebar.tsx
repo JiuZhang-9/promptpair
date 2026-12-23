@@ -1,18 +1,44 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Collection } from '../../../shared/types'
 import { useStore, tagMap, groupMap, selectEntries } from '../store'
 import { parseQuery } from '../query'
+import { fuzzyRankedScore, highlightParts } from '../fuzzy'
 import { Icon, Modal } from './ui'
 
 // 单色设计：集合/标签组一律用灰阶，不用彩色
 const PRESET_COLORS = ['#c7c7cc', '#a1a1aa', '#8e8e93', '#71717a', '#5a5a60', '#b4b4bb', '#3f3f46']
 
+function Highlighted({ text, query }: { text: string; query: string }): React.ReactElement {
+  if (!query.trim()) return <>{text}</>
+  return (
+    <>
+      {highlightParts(text, query).map((p, i) =>
+        p.hit ? (
+          <mark key={i} className="fz-hit">
+            {p.text}
+          </mark>
+        ) : (
+          <React.Fragment key={i}>{p.text}</React.Fragment>
+        )
+      )}
+    </>
+  )
+}
+
+/** 侧栏各区块统一可折叠；chevron 旋转带来轻量反馈 */
 function Section({
   title,
   action,
   children,
-  collapsible = false,
+  collapsible = true,
   defaultOpen = true
 }: {
   title: string
@@ -23,21 +49,70 @@ function Section({
 }): React.ReactElement {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <div className="sb-section">
+    <div className={'sb-section' + (open ? ' open' : ' collapsed')}>
       <div className="sb-head">
         <button
           type="button"
           className={'sb-title' + (collapsible ? ' clickable' : '')}
+          aria-expanded={collapsible ? open : undefined}
           onClick={() => collapsible && setOpen((v) => !v)}
         >
           {collapsible && (
-            <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} strokeWidth={2.2} />
+            <Icon
+              name="chevronDown"
+              size={12}
+              strokeWidth={2.2}
+              className={'sb-chev' + (open ? ' open' : '')}
+            />
           )}
           <span>{title}</span>
         </button>
         {action}
       </div>
       {(!collapsible || open) && <div className="sb-body">{children}</div>}
+    </div>
+  )
+}
+
+function SearchBox({
+  value,
+  onChange,
+  placeholder,
+  label
+}: {
+  value: string
+  onChange: (v: string) => void
+  placeholder: string
+  label: string
+}): React.ReactElement {
+  return (
+    <div className="sb-search" data-sidebar-search={label}>
+      <Icon name="search" size={13} />
+      <input
+        value={value}
+        placeholder={placeholder}
+        aria-label={label}
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && value) {
+            e.preventDefault()
+            e.stopPropagation()
+            onChange('')
+          }
+        }}
+      />
+      {value ? (
+        <button
+          type="button"
+          className="sb-search-clear"
+          aria-label={`清除${label}`}
+          title="清除搜索 (Esc)"
+          onClick={() => onChange('')}
+        >
+          <Icon name="close" size={11} strokeWidth={2.4} />
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -74,6 +149,7 @@ export default function Sidebar(): React.ReactElement {
   const resetFilters = useStore((s) => s.resetFilters)
   const toast = useStore((s) => s.toast)
   const refresh = useStore((s) => s.refresh)
+  const applyConfig = useStore((s) => s.applyConfig)
   const askConfirm = useStore((s) => s.askConfirm)
 
   const views = data.views ?? []
@@ -175,6 +251,194 @@ export default function Sidebar(): React.ReactElement {
     }
     return byGroup
   }, [data.tags, groups, tagCounts, queryTags, tagIds])
+
+  /* ── 0.22.0：风格 / 集合 / 视图 模糊搜索 + 逐个折叠 ── */
+  const [tagQuery, setTagQuery] = useState('')
+  const deferredTagQuery = useDeferredValue(tagQuery)
+  const tagSearching = !!deferredTagQuery.trim()
+  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({})
+  const [groupLimits, setGroupLimits] = useState<Record<string, number>>({})
+
+  useEffect(() => {
+    setGroupOpen({})
+    setGroupLimits({})
+  }, [deferredTagQuery])
+
+  const tagGroupsView = useMemo(() => {
+    const q = deferredTagQuery.trim()
+    const entries = [...groupedTags.entries()]
+      .filter(([gid]) => gid !== '' || (groupedTags.get('')?.length ?? 0) > 0)
+      .sort((a, b) => {
+        if (a[0] === '') return 1
+        if (b[0] === '') return -1
+        return (groups.get(a[0])?.order ?? 0) - (groups.get(b[0])?.order ?? 0)
+      })
+    const out: {
+      gid: string
+      name: string
+      color: string
+      total: number
+      items: { id: string; name: string; score: number }[]
+      best: number
+    }[] = []
+    for (const [gid, list] of entries) {
+      const g = groups.get(gid)
+      const items: { id: string; name: string; score: number }[] = []
+      for (const t of list) {
+        if (!q) {
+          items.push({ id: t.id, name: t.name, score: 0 })
+          continue
+        }
+        const s = fuzzyRankedScore(q, t.name, tagCounts.get(t.id) ?? 0)
+        if (s != null) items.push({ id: t.id, name: t.name, score: s })
+      }
+      if (q) {
+        items.sort(
+          (a, b) =>
+            b.score - a.score ||
+            (tagCounts.get(b.id) ?? 0) - (tagCounts.get(a.id) ?? 0) ||
+            a.name.localeCompare(b.name, 'zh-Hans-CN')
+        )
+      }
+      if (q && items.length === 0) continue
+      out.push({
+        gid,
+        name: g?.name ?? '未分组',
+        color: g?.color ?? '#8b95a8',
+        total: list.length,
+        items,
+        best: q ? (items[0]?.score ?? 0) : 0
+      })
+    }
+    if (q) out.sort((a, b) => b.best - a.best)
+    return out
+  }, [groupedTags, groups, tagCounts, deferredTagQuery])
+
+  const tagMatches = useMemo(
+    () => tagGroupsView.reduce((n, g) => n + g.items.length, 0),
+    [tagGroupsView]
+  )
+  const tagTotal = groupedTags.size
+    ? [...groupedTags.values()].reduce((n, list) => n + list.length, 0)
+    : 0
+
+  const groupIsOpen = (gid: string, items: { id: string }[]): boolean => {
+    const explicit = groupOpen[gid]
+    if (explicit !== undefined) return explicit
+    if (tagSearching) return true
+    if (items.length <= 60) return true
+    return items.some((t) => tagIds.includes(t.id))
+  }
+  const toggleTagGroup = (gid: string, items: { id: string }[]): void => {
+    const open = groupIsOpen(gid, items)
+    setGroupOpen((prev) => ({ ...prev, [gid]: !open }))
+  }
+
+  const [collQuery, setCollQuery] = useState('')
+  const deferredCollQuery = useDeferredValue(collQuery)
+  const [collLimit, setCollLimit] = useState(12)
+  useEffect(() => {
+    setCollLimit(12)
+  }, [deferredCollQuery])
+
+  const collView = useMemo(() => {
+    const q = deferredCollQuery.trim()
+    const rows: { c: Collection; n: number; total: number; score: number }[] = []
+    for (const c of data.collections) {
+      const n = collCounts.get(c.id) ?? 0
+      const total = totalCollCounts.get(c.id) ?? 0
+      if (!q) {
+        rows.push({ c, n, total, score: 0 })
+        continue
+      }
+      const s = fuzzyRankedScore(q, c.name, total)
+      if (s != null) rows.push({ c, n, total, score: s })
+    }
+    rows.sort((a, b) =>
+      q
+        ? b.score - a.score || b.total - a.total || a.c.name.localeCompare(b.c.name, 'zh-Hans-CN')
+        : b.total - a.total || a.c.name.localeCompare(b.c.name, 'zh-Hans-CN')
+    )
+    if (collectionId) {
+      const i = rows.findIndex((r) => r.c.id === collectionId)
+      if (i > 0) rows.unshift(...rows.splice(i, 1))
+    }
+    return rows
+  }, [data.collections, collCounts, totalCollCounts, deferredCollQuery, collectionId])
+  const collSearching = !!deferredCollQuery.trim()
+  const collShown = collSearching ? collView.slice(0, 160) : collView.slice(0, collLimit)
+
+  const [viewQuery, setViewQuery] = useState('')
+  const viewResults = useMemo(() => {
+    const q = viewQuery.trim()
+    const rows: { v: (typeof views)[number]; score: number }[] = []
+    for (const v of views) {
+      if (!q) {
+        rows.push({ v, score: 0 })
+        continue
+      }
+      const s = fuzzyRankedScore(q, v.name)
+      if (s != null) rows.push({ v, score: s })
+    }
+    if (q) rows.sort((a, b) => b.score - a.score)
+    return rows
+  }, [views, viewQuery])
+
+  /* ── 0.22.0：左侧栏宽度拖动 ── */
+  const [resizeW, setResizeW] = useState<number | null>(null)
+  const clampSideW = (v: number): number => Math.max(212, Math.min(560, Math.round(v)))
+
+  const startSidebarResize = (e: React.PointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const aside = e.currentTarget.closest('.sidebar') as HTMLElement | null
+    const main = aside?.closest('.main') as HTMLElement | null
+    if (!aside || !main) return
+    const startX = e.clientX
+    const startW = aside.getBoundingClientRect().width
+    let latest = Math.round(startW)
+    setResizeW(latest)
+    document.body.classList.add('col-resizing')
+    const onMove = (ev: PointerEvent): void => {
+      latest = clampSideW(startW + ev.clientX - startX)
+      main.style.setProperty('--sidebar-w', latest + 'px')
+      setResizeW(latest)
+    }
+    const finish = (commit: boolean): void => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      document.body.classList.remove('col-resizing')
+      setResizeW(null)
+      if (commit && Math.abs(latest - startW) >= 1) {
+        void applyConfig({ sidebarWidth: latest })
+      } else {
+        main.style.setProperty('--sidebar-w', startW + 'px')
+      }
+    }
+    const onUp = (): void => finish(true)
+    const onCancel = (): void => finish(false)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+  }
+
+  const resizeByKey = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    e.stopPropagation()
+    const aside = e.currentTarget.closest('.sidebar') as HTMLElement | null
+    const main = aside?.closest('.main') as HTMLElement | null
+    if (!aside || !main) return
+    const cur = aside.getBoundingClientRect().width
+    const next = clampSideW(cur + (e.key === 'ArrowRight' ? 24 : -24))
+    if (next === Math.round(cur)) return
+    main.style.setProperty('--sidebar-w', next + 'px')
+    setResizeW(next)
+    window.setTimeout(() => setResizeW((w) => (w === next ? null : w)), 700)
+    void applyConfig({ sidebarWidth: next })
+  }
 
   const [newColl, setNewColl] = useState('')
   const [addingColl, setAddingColl] = useState(false)
@@ -357,23 +621,42 @@ export default function Sidebar(): React.ReactElement {
         <Section
           title="视图"
           action={
-            <button
-              type="button"
-              className="icon-btn xs"
-              title="把当前搜索、筛选和排序保存为视图"
-              onClick={() => {
-                const name = window.prompt('保存当前视图，输入名称：', '')
-                if (name?.trim()) void saveCurrentView(name)
-              }}
-            >
-              <Icon name="plus" size={13} strokeWidth={2.2} />
-            </button>
+            <div className="sb-head-actions">
+              <span className="sb-count-pill">{views.length}</span>
+              <button
+                type="button"
+                className="icon-btn xs"
+                title="把当前搜索、筛选和排序保存为视图"
+                onClick={() => {
+                  const name = window.prompt('保存当前视图，输入名称：', '')
+                  if (name?.trim()) void saveCurrentView(name)
+                }}
+              >
+                <Icon name="plus" size={13} strokeWidth={2.2} />
+              </button>
+            </div>
           }
         >
           {views.length === 0 && (
             <div className="sb-hint">把常用搜索、标签和排序存成视图，下次一点就回来。</div>
           )}
-          {views.map((v) => (
+          {views.length > 0 && (
+            <SearchBox
+              value={viewQuery}
+              onChange={setViewQuery}
+              placeholder="搜索视图…"
+              label="搜索视图"
+            />
+          )}
+          {viewQuery.trim() && (
+            <div className="sb-search-meta">
+              找到 {viewResults.length} 个视图
+              <button type="button" className="sb-clear-all" onClick={() => setViewQuery('')}>
+                清除
+              </button>
+            </div>
+          )}
+          {viewResults.map(({ v }) => (
             <div
               key={v.id}
               className="nav-item"
@@ -386,7 +669,9 @@ export default function Sidebar(): React.ReactElement {
               }}
             >
               <Icon name="filter" size={14} />
-              <span className="nav-label">{v.name}</span>
+              <span className="nav-label">
+                <Highlighted text={v.name} query={viewQuery} />
+              </span>
               <button
                 type="button"
                 className="row-del"
@@ -400,16 +685,32 @@ export default function Sidebar(): React.ReactElement {
               </button>
             </div>
           ))}
+          {views.length > 0 && viewQuery.trim() && viewResults.length === 0 && (
+            <div className="sb-empty">
+              没有匹配的视图，试试更短的词或清除搜索。
+            </div>
+          )}
         </Section>
 
         <Section
           title="集合"
           action={
-            <button type="button" className="icon-btn xs" onClick={() => setAddingColl(true)} title="新建集合">
-              <Icon name="plus" size={13} strokeWidth={2.2} />
-            </button>
+            <div className="sb-head-actions">
+              <span className="sb-count-pill">{data.collections.length}</span>
+              <button type="button" className="icon-btn xs" onClick={() => setAddingColl(true)} title="新建集合">
+                <Icon name="plus" size={13} strokeWidth={2.2} />
+              </button>
+            </div>
           }
         >
+          {data.collections.length > 3 && (
+            <SearchBox
+              value={collQuery}
+              onChange={setCollQuery}
+              placeholder="搜索集合（支持模糊匹配）"
+              label="搜索集合"
+            />
+          )}
           {addingColl && (
             <div className="inline-add">
               <input
@@ -431,43 +732,73 @@ export default function Sidebar(): React.ReactElement {
           {data.collections.length === 0 && !addingColl && (
             <div className="sb-hint">还没有集合。集合像文件夹，但一条记录可以属于多个集合。</div>
           )}
-          {data.collections.map((c) => {
-            const n = collCounts.get(c.id) ?? 0
-            return (
-              <div
-                key={c.id}
-                data-coll={c.id}
-                className={
-                  'nav-item' + (collectionId === c.id ? ' on' : '') + (n === 0 && collectionId !== c.id ? ' dim' : '')
-                }
-                onClick={() => setCollection(collectionId === c.id ? null : c.id)}
-                onContextMenu={(e) => {
-                  e.preventDefault()
+          {collSearching && (
+            <div className="sb-search-meta">
+              找到 {collView.length} / 共 {data.collections.length} 个集合
+              <button type="button" className="sb-clear-all" onClick={() => setCollQuery('')}>
+                清除
+              </button>
+            </div>
+          )}
+          {collShown.map(({ c, n }) => (
+            <div
+              key={c.id}
+              data-coll={c.id}
+              className={
+                'nav-item' + (collectionId === c.id ? ' on' : '') + (n === 0 && collectionId !== c.id ? ' dim' : '')
+              }
+              onClick={() => setCollection(collectionId === c.id ? null : c.id)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                setCollMenu({ id: c.id, x: e.clientX, y: e.clientY })
+              }}
+              role="button"
+              tabIndex={0}
+            >
+              <span className="coll-dot" style={{ background: c.color }} />
+              <span className="nav-label">
+                <Highlighted text={c.name} query={collQuery} />
+              </span>
+              <em>{n}</em>
+              <button
+                type="button"
+                className="row-more"
+                title="集合菜单：重命名 / 移动 / 合并 / 删除"
+                aria-label={`集合菜单：${c.name}`}
+                onClick={(e) => {
                   e.stopPropagation()
-                  setCollMenu({ id: c.id, x: e.clientX, y: e.clientY })
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setCollMenu({ id: c.id, x: r.left, y: r.bottom + 4 })
                 }}
-                role="button"
-                tabIndex={0}
               >
-                <span className="coll-dot" style={{ background: c.color }} />
-                <span className="nav-label">{c.name}</span>
-                <em>{n}</em>
-                <button
-                  type="button"
-                  className="row-more"
-                  title="集合菜单：重命名 / 移动 / 合并 / 删除"
-                  aria-label={`集合菜单：${c.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    const r = e.currentTarget.getBoundingClientRect()
-                    setCollMenu({ id: c.id, x: r.left, y: r.bottom + 4 })
-                  }}
-                >
-                  <Icon name="dots" size={14} />
-                </button>
-              </div>
-            )
-          })}
+                <Icon name="dots" size={14} />
+              </button>
+            </div>
+          ))}
+          {collSearching && collView.length === 0 && (
+            <div className="sb-empty">
+              没有匹配的集合，试试更短的词或关键词（如「电影」「Seedream」）。
+            </div>
+          )}
+          {!collSearching && collView.length > collShown.length && (
+            <button
+              type="button"
+              className="sb-loadmore"
+              onClick={() => setCollLimit((n) => n + 24)}
+            >
+              显示更多（还有 {collView.length - collShown.length} 个）
+            </button>
+          )}
+          {!collSearching && collShown.length > 12 && collView.length > 12 && (
+            <button
+              type="button"
+              className="sb-clear-all sb-collapse-more"
+              onClick={() => setCollLimit(12)}
+            >
+              收起列表
+            </button>
+          )}
         </Section>
 
         <Section title="类型">
@@ -589,9 +920,10 @@ export default function Sidebar(): React.ReactElement {
         </Section>
 
         <Section
-          title="标签"
+          title="风格 / 标签"
           action={
             <div className="sb-head-actions">
+              <span className="sb-count-pill">{tagTotal}</span>
               <button type="button" className="link-btn" onClick={() => setPanel('tags')}>
                 管理
               </button>
@@ -606,6 +938,45 @@ export default function Sidebar(): React.ReactElement {
           {data.tags.length === 0 && (
             <div className="sb-hint">
               还没有标签。在录入时输入标签，或导入时按文件夹名自动生成。
+            </div>
+          )}
+
+          {data.tags.length > 0 && (
+            <SearchBox
+              value={tagQuery}
+              onChange={setTagQuery}
+              placeholder="搜索风格 / 标签（支持模糊匹配）"
+              label="搜索风格和标签"
+            />
+          )}
+          {tagSearching && (
+            <div className="sb-search-meta">
+              找到 {tagMatches} 个标签
+              {tagMatches !== tagTotal ? ` / 共 ${tagTotal}` : ''} · 点击即筛选
+              <button type="button" className="sb-clear-all" onClick={() => setTagQuery('')}>
+                清除
+              </button>
+            </div>
+          )}
+
+          {tagIds.length > 0 && (
+            <div className="sb-selected-tags" data-selected-tags>
+              {tagIds.map((id) => {
+                const t = tags.get(id)
+                if (!t) return null
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className="sb-sel-chip"
+                    title={`移除「${t.name}」`}
+                    onClick={() => toggleTag(id)}
+                  >
+                    <span className="ellipsis">{t.name}</span>
+                    <Icon name="close" size={9} strokeWidth={2.6} />
+                  </button>
+                )
+              })}
             </div>
           )}
 
@@ -630,95 +1001,130 @@ export default function Sidebar(): React.ReactElement {
             </button>
           </div>
 
-          {[...groupedTags.entries()]
-            .filter(([gid]) => gid !== '' || (groupedTags.get('')?.length ?? 0) > 0)
-            .sort((a, b) => {
-              if (a[0] === '') return 1
-              if (b[0] === '') return -1
-              const ga = groups.get(a[0])
-              const gb = groups.get(b[0])
-              return (ga?.order ?? 0) - (gb?.order ?? 0)
-            })
-            .map(([gid, list]) => {
-              const g = groups.get(gid)
-              const color = g?.color ?? '#8b95a8'
-              return (
-                <div className="tag-group" key={gid || 'none'}>
-                  <div className="tag-group-name">
-                    <span className="gdot" style={{ background: color }} />
-                    {g?.name ?? '未分组'}
-                  </div>
-                  <div className="tag-list">
-                    {list.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className={'tagchip' + (tagIds.includes(t.id) ? ' on' : '')}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          // 单击直接切换（2026-11-15 用户定）；Ctrl/⌘+点 才往多选里加
-                          if (e.ctrlKey || e.metaKey) toggleTag(t.id)
-                          else switchTag(t.id)
-                        }}
-                        title={`点击筛选 · 右键重命名/移动/删除`}
-                        onContextMenu={async (e) => {
-                          e.preventDefault()
-                          const act = window.prompt(
-                            `标签「${t.name}」\n\n` +
-                              `输入新名字 = 重命名\n` +
-                              `输入 - = 删除\n` +
-                              `输入 = 目标标签名 = 合并到目标标签\n` +
-                              `直接回车取消。`,
-                            t.name
-                          )
-                          if (act === null || act === t.name) return
+          {tagGroupsView.map((g) => {
+            const open = groupIsOpen(g.gid, g.items)
+            const limit = groupLimits[g.gid] ?? 60
+            const shown = g.items.slice(0, limit)
+            return (
+              <div
+                className={'tag-group' + (open ? ' open' : ' collapsed')}
+                key={g.gid || 'none'}
+                data-tag-group={g.gid || 'none'}
+              >
+                <button
+                  type="button"
+                  className={'tag-group-name' + (open ? ' open' : '')}
+                  aria-expanded={open}
+                  onClick={() => toggleTagGroup(g.gid, g.items)}
+                  title={open ? '收起此分组' : '展开此分组'}
+                >
+                  <Icon
+                    name="chevronDown"
+                    size={11}
+                    strokeWidth={2.2}
+                    className={'tag-group-chev' + (open ? ' open' : '')}
+                  />
+                  <span className="gdot" style={{ background: g.color }} />
+                  <span className="tag-group-label">{g.name}</span>
+                  <em>
+                    {tagSearching && g.items.length !== g.total
+                      ? `${g.items.length}/${g.total}`
+                      : g.items.length}
+                  </em>
+                </button>
+                {open && (
+                  <>
+                    <div className="tag-list">
+                      {shown.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          className={'tagchip' + (tagIds.includes(t.id) ? ' on' : '')}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            // 单击直接切换（2026-11-15 用户定）；Ctrl/⌘+点 才往多选里加
+                            if (e.ctrlKey || e.metaKey) toggleTag(t.id)
+                            else switchTag(t.id)
+                          }}
+                          title={`点击筛选 · 右键重命名/移动/删除`}
+                          onContextMenu={async (e) => {
+                            e.preventDefault()
+                            const act = window.prompt(
+                              `标签「${t.name}」\n\n` +
+                                `输入新名字 = 重命名\n` +
+                                `输入 - = 删除\n` +
+                                `输入 = 目标标签名 = 合并到目标标签\n` +
+                                `直接回车取消。`,
+                              t.name
+                            )
+                            if (act === null || act === t.name) return
 
-                          if (act === '-') {
-                            if (!window.confirm(`删除标签「${t.name}」？所有记录上的该标签都会被移除。`)) return
-                            await window.pp.deleteTag(t.id)
-                          } else if (act.startsWith('=')) {
-                            const targetName = act.slice(1).trim()
-                            if (!targetName) return
-                            const target = data.tags.find(
-                              (x) => x.name.trim().toLowerCase() === targetName.toLowerCase()
-                            )
-                            if (!target) {
-                              toast(`没有找到标签「${targetName}」`, 'err')
-                              return
-                            }
-                            if (target.id === t.id) return
-                            const affected = data.entries.filter((x) => x.tagIds.includes(t.id)).length
-                            if (
-                              !window.confirm(
-                                `把「${t.name}」合并到「${target.name}」？\n\n会影响 ${affected} 条记录，合并后「${t.name}」会被删除。`
+                            if (act === '-') {
+                              if (!window.confirm(`删除标签「${t.name}」？所有记录上的该标签都会被移除。`)) return
+                              await window.pp.deleteTag(t.id)
+                            } else if (act.startsWith('=')) {
+                              const targetName = act.slice(1).trim()
+                              if (!targetName) return
+                              const target = data.tags.find(
+                                (x) => x.name.trim().toLowerCase() === targetName.toLowerCase()
                               )
-                            )
-                              return
-                            try {
-                              await window.pp.mergeTags([t.id], target.id)
-                            } catch (err) {
-                              toast((err as Error).message, 'err')
-                              return
+                              if (!target) {
+                                toast(`没有找到标签「${targetName}」`, 'err')
+                                return
+                              }
+                              if (target.id === t.id) return
+                              const affected = data.entries.filter((x) => x.tagIds.includes(t.id)).length
+                              if (
+                                !window.confirm(
+                                  `把「${t.name}」合并到「${target.name}」？\n\n会影响 ${affected} 条记录，合并后「${t.name}」会被删除。`
+                                )
+                              )
+                                return
+                              try {
+                                await window.pp.mergeTags([t.id], target.id)
+                              } catch (err) {
+                                toast((err as Error).message, 'err')
+                                return
+                              }
+                            } else if (act.trim()) {
+                              try {
+                                await window.pp.updateTag(t.id, { name: act.trim() })
+                              } catch (err) {
+                                toast((err as Error).message, 'err')
+                                return
+                              }
                             }
-                          } else if (act.trim()) {
-                            try {
-                              await window.pp.updateTag(t.id, { name: act.trim() })
-                            } catch (err) {
-                              toast((err as Error).message, 'err')
-                              return
-                            }
-                          }
-                          await refresh()
-                        }}
+                            await refresh()
+                          }}
+                        >
+                          <span className="ellipsis">
+                            <Highlighted text={t.name} query={tagSearching ? deferredTagQuery : ''} />
+                          </span>
+                          <span className="tagcount">{tagCounts.get(t.id) ?? 0}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {g.items.length > shown.length && (
+                      <button
+                        type="button"
+                        className="sb-loadmore"
+                        onClick={() =>
+                          setGroupLimits((prev) => ({ ...prev, [g.gid]: limit + 120 }))
+                        }
                       >
-                        <span className="ellipsis">{t.name}</span>
-                        <span className="tagcount">{tagCounts.get(t.id) ?? 0}</span>
+                        显示更多（还有 {g.items.length - shown.length} 个）
                       </button>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
+                    )}
+                  </>
+                )}
+              </div>
+            )
+          })}
+          {tagSearching && tagGroupsView.length === 0 && (
+            <div className="sb-empty">
+              没有匹配的风格 / 标签。试试更短的词，或拆成空格分隔的关键词（如「赛博 城市」）。
+            </div>
+          )}
         </Section>
 
       </div>
@@ -787,6 +1193,27 @@ export default function Sidebar(): React.ReactElement {
           </button>
         </div>
       )}
+
+      <div
+        className={'sb-resize' + (resizeW != null ? ' active' : '')}
+        data-sidebar-resize
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调整侧栏宽度"
+        aria-valuemin={212}
+        aria-valuemax={560}
+        aria-valuenow={resizeW ?? undefined}
+        tabIndex={0}
+        title="拖动调整侧栏宽度 · 双击恢复自动"
+        onPointerDown={startSidebarResize}
+        onDoubleClick={() => {
+          void applyConfig({ sidebarWidth: 0 })
+        }}
+        onKeyDown={resizeByKey}
+      >
+        <span className="sb-resize-line" />
+        {resizeW != null && <span className="sb-resize-tip">{resizeW}px</span>}
+      </div>
 
       <Modal
         open={!!targetMode && !!targetSourceColl}

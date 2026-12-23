@@ -363,6 +363,7 @@ function Card({
 export default function Gallery(): React.ReactElement {
   const data = useStore((s) => s.data)
   const thumbSize = useStore((s) => s.thumbSize)
+  const manualSidebarW = useStore((s) => s.config.sidebarWidth)
   const galleryLayout = useStore((s) => s.galleryLayout)
   const selectedIds = useStore((s) => s.selectedIds)
   const focusIndex = useStore((s) => s.focusIndex)
@@ -484,7 +485,8 @@ export default function Gallery(): React.ReactElement {
 
   // 卡片宽度以缩略图大小为基准，列宽吸收余量铺满画布，右侧不再留空白；
   // 左栏宽度随实际卡片列边界同步，开合侧栏只改变覆盖关系，不重排卡片
-  const { cardW, cols, sidebarW } = galleryMetrics(viewport.w, thumbSize)
+  const { cardW, cols, sidebarW: autoSidebarW } = galleryMetrics(viewport.w, thumbSize)
+  const sidebarW = manualSidebarW && manualSidebarW > 0 ? manualSidebarW : autoSidebarW
   const leftPad = PAD
   const rowH = cardW + TEXT_H + GAP
   const rows = Math.ceil(entries.length / cols)
@@ -765,6 +767,9 @@ export default function Gallery(): React.ReactElement {
   const hasAnyEntry = data.entries.length > 0
   const menuEntry = cardMenu ? data.entries.find((e) => e.id === cardMenu.entryId) : undefined
   const menuAsset = menuEntry ? assets.get(menuEntry.assetIds[0] ?? '') : undefined
+  const menuImage = menuEntry
+    ? menuEntry.assetIds.map((id) => assets.get(id)).find((a) => a?.kind === 'image')
+    : undefined
   const menuVariants = menuEntry ? copyVariants(menuEntry) : []
 
   /** 卡片渲染（网格与瀑布流共用）：index 用于选中/焦点，thumbH 仅瀑布流传入 */
@@ -974,6 +979,24 @@ export default function Gallery(): React.ReactElement {
                 </button>
               ))}
             <div className="ctx-sep" />
+            <button
+              type="button"
+              className="ctx-item"
+              role="menuitem"
+              data-ctx-copy-image
+              disabled={!menuImage}
+              title={menuImage ? '把第一张图片复制到剪贴板' : '这条记录没有图片产物'}
+              onClick={() => {
+                if (!menuImage) return
+                setCardMenu(null)
+                void window.pp
+                  .copyAssetImage(menuImage.id)
+                  .then((ok) => toast(ok ? '已复制图片到剪贴板' : '复制图片失败', ok ? 'ok' : 'err'))
+                  .catch((err) => toast('复制图片失败：' + (err as Error).message, 'err'))
+              }}
+            >
+              <Icon name="image" size={13} /> 复制图片
+            </button>
             <button
               type="button"
               className="ctx-item"

@@ -306,6 +306,8 @@ export interface AppConfig {
   lastCollectionId?: string
   /** 左栏是否收起（仅 UI 偏好，存 userData，不进库） */
   sidebarCollapsed?: boolean
+  /** 左栏手动宽度（px）；缺省 = 自动贴合卡片列边界；0.22.0 起可拖动 */
+  sidebarWidth?: number
   /** 右栏是否收起（仅 UI 偏好，存 userData，不进库） */
   rightPanelCollapsed?: boolean
   /** 查看器信息栏宽度（px）；0.19.0 起可拖动并记住 */
