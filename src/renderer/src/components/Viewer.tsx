@@ -8,10 +8,10 @@ import {
   thumbUrl,
   useStore
 } from '../store'
-import { copyVariants, isMjEntry } from '../../../shared/copyVariants'
+import { copyVariants } from '../../../shared/copyVariants'
 import { withSyncedCodes } from '../../../shared/mjParams'
 import { relatedEntries } from '../related'
-import { capabilitiesOf, taskLabel } from '../../../shared/modes'
+import { capabilitiesOf, isMidjourneyModel, taskLabel } from '../../../shared/modes'
 import { Icon, Stars, copyText, formatBytes, formatDate, formatDuration } from './ui'
 import ModelPicker from './ModelPicker'
 import ModelCaps from './ModelCaps'
@@ -235,12 +235,15 @@ export default function Viewer(): React.ReactElement | null {
   const [paneW, setPaneW] = useState(() => clamp(cfgPaneWidth ?? 480, 360, paneMax()))
   const paneDragRef = useRef(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+  // 0.21.0：提示词 → 生成参数 → 备注 → 负向提示词 → 标签和集合 → 关联推荐 → 产物文件与来源 → 配色分析
+  // 负向提示词默认折叠；生成参数紧随提示词展开
   const [openSec, setOpenSec] = useState<Record<string, boolean>>({
     prompt: true,
-    related: true,
-    meta: false,
-    params: false,
+    params: true,
     note: false,
+    negative: false,
+    meta: false,
+    related: true,
     files: false,
     palette: false
   })
@@ -503,7 +506,9 @@ export default function Viewer(): React.ReactElement | null {
 
   const multi = entry.assetIds.length > 1
   const mjVariants = copyVariants(entry)
-  const hasMj = isMjEntry(entry)
+  // 0.21.0：MJ 专属模块只在模型是 Midjourney 时显示（不再按散落参数反推）
+  const isMjModel = isMidjourneyModel(entry.params.model)
+  const hasMj = isMjModel
   const transformed = flipX || flipY || gray
   const entryTask = entry.task ?? 't2i'
   const curKind: ModelKind = cur?.kind === 'video' ? 'video' : cur?.kind === 'image' ? 'image' : 'other'
@@ -565,7 +570,7 @@ export default function Viewer(): React.ReactElement | null {
   }
 
   const setNegative = (v: string): void => {
-    const extra = isMjEntry(entry) ? withSyncedCodes(entry.params.extra, v) : entry.params.extra
+    const extra = isMjModel ? withSyncedCodes(entry.params.extra, v) : entry.params.extra
     void patchEntry(entry.id, { negative: v, params: { ...entry.params, extra } })
   }
 
@@ -574,7 +579,7 @@ export default function Viewer(): React.ReactElement | null {
     if (entry.positive) parts.push(entry.positive)
     if (entry.negative) parts.push('Negative: ' + entry.negative)
     if (entry.note) parts.push('备注：' + entry.note)
-    const mj = mjVariants.find((v) => v.id === 'mjParams')
+    const mj = hasMj ? mjVariants.find((v) => v.id === 'mjParams') : undefined
     if (mj && !mj.disabled) parts.push(mj.text)
     else {
       const kv: string[] = []
@@ -1220,8 +1225,75 @@ export default function Viewer(): React.ReactElement | null {
                     ))}
                 </div>
               )}
+            </FoldSection>
+
+            <FoldSection
+              id="params"
+              title="生成参数"
+              summary={
+                (entry.params.model || '未选模型') +
+                (entry.params.width && entry.params.height
+                  ? ` · ${entry.params.width}×${entry.params.height}`
+                  : '')
+              }
+              open={!!openSec.params}
+              onToggle={toggleSec}
+            >
+              <div className="v-task-row">
+                <span className="v-task-label">生成方式</span>
+                <TaskPicker
+                  value={entryTask}
+                  kind={cur?.kind ?? 'image'}
+                  onChange={(t) => void patchEntry(entry.id, { task: t })}
+                  compact
+                />
+              </div>
+              <div style={{ marginBottom: 5 }}>
+                <ModelPicker
+                  value={entry.params.model ?? ''}
+                  defaultKind={(cur?.kind === 'video' ? 'video' : 'image') as ModelKind}
+                  onChange={setModel}
+                />
+              </div>
+              <ModelCaps name={entry.params.model ?? ''} kind={modelKind} compact />
+              {taskWarning && <div className="v-task-warn">当前模型未标注「图生图」能力</div>}
+              <div style={{ marginTop: 7 }}>
+                <ParamEditor
+                  params={entry.params}
+                  negative={entry.negative}
+                  onChange={(params, negative) => patchParams(params, negative)}
+                  hint={!isMjModel}
+                  mj={isMjModel}
+                />
+              </div>
+            </FoldSection>
+
+            <FoldSection
+              id="note"
+              title="备注"
+              summary={entry.note ? '有备注' : '空'}
+              open={!!openSec.note}
+              onToggle={toggleSec}
+            >
+              <textarea
+                className="v-note-edit"
+                data-field="note"
+                rows={4}
+                value={entry.note}
+                placeholder="这条为什么值得留？改动了什么？"
+                onChange={(e) => void patchEntry(entry.id, { note: e.target.value })}
+              />
+            </FoldSection>
+
+            <FoldSection
+              id="negative"
+              title="负向提示词"
+              summary={entry.negative ? entry.negative.length + ' 字符' : '空'}
+              open={!!openSec.negative}
+              onToggle={toggleSec}
+            >
               <div className="v-field-label">
-                <span>负向提示词</span>
+                <span>要排除的内容</span>
                 <span className="v-dim">可直接改 · 失焦即存</span>
               </div>
               <textarea
@@ -1231,6 +1303,45 @@ export default function Viewer(): React.ReactElement | null {
                 value={entry.negative}
                 placeholder="要排除的内容（可选）"
                 onChange={(e) => setNegative(e.target.value)}
+              />
+            </FoldSection>
+
+            <FoldSection
+              id="meta"
+              title="标签和集合"
+              summary={`${entry.tagIds.length} 标签 · ${entry.collectionIds.length} 集合`}
+              open={!!openSec.meta}
+              onToggle={toggleSec}
+            >
+              <div className="v-pills">
+                {entry.tagIds.length === 0 && <span className="v-dim">无标签</span>}
+                {entry.tagIds.map((id) => {
+                  const t = tags.get(id)
+                  if (!t) return null
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={'v-pillbtn' + (activeTagIds.includes(id) ? ' on' : '')}
+                      title={`只看「${t.name}」`}
+                      onClick={() => {
+                        filterByTag(id)
+                        closeViewer()
+                      }}
+                    >
+                      {t.name}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="v-field-label">
+                <span>所属集合</span>
+                <span className="v-dim">只显示已选</span>
+              </div>
+              <CollectionPicker
+                selected={entry.collectionIds}
+                onChange={(ids) => void patchEntry(entry.id, { collectionIds: ids })}
+                compact
               />
             </FoldSection>
 
@@ -1273,102 +1384,6 @@ export default function Viewer(): React.ReactElement | null {
                   })}
                 </div>
               )}
-            </FoldSection>
-
-            <FoldSection
-              id="meta"
-              title="标签与集合"
-              summary={`${entry.tagIds.length} 标签 · ${entry.collectionIds.length} 集合`}
-              open={!!openSec.meta}
-              onToggle={toggleSec}
-            >
-              <div className="v-pills">
-                {entry.tagIds.length === 0 && <span className="v-dim">无标签</span>}
-                {entry.tagIds.map((id) => {
-                  const t = tags.get(id)
-                  if (!t) return null
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      className={'v-pillbtn' + (activeTagIds.includes(id) ? ' on' : '')}
-                      title={`只看「${t.name}」`}
-                      onClick={() => {
-                        filterByTag(id)
-                        closeViewer()
-                      }}
-                    >
-                      {t.name}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="v-field-label">
-                <span>所属集合</span>
-                <span className="v-dim">只显示已选</span>
-              </div>
-              <CollectionPicker
-                selected={entry.collectionIds}
-                onChange={(ids) => void patchEntry(entry.id, { collectionIds: ids })}
-                compact
-              />
-            </FoldSection>
-
-            <FoldSection
-              id="params"
-              title="生成参数"
-              summary={
-                (entry.params.model || '未选模型') +
-                (entry.params.width && entry.params.height
-                  ? ` · ${entry.params.width}×${entry.params.height}`
-                  : '')
-              }
-              open={!!openSec.params}
-              onToggle={toggleSec}
-            >
-              <div className="v-task-row">
-                <span className="v-task-label">生成方式</span>
-                <TaskPicker
-                  value={entryTask}
-                  kind={cur?.kind ?? 'image'}
-                  onChange={(t) => void patchEntry(entry.id, { task: t })}
-                  compact
-                />
-              </div>
-              <div style={{ marginBottom: 5 }}>
-                <ModelPicker
-                  value={entry.params.model ?? ''}
-                  defaultKind={(cur?.kind === 'video' ? 'video' : 'image') as ModelKind}
-                  onChange={setModel}
-                />
-              </div>
-              <ModelCaps name={entry.params.model ?? ''} kind={modelKind} compact />
-              {taskWarning && <div className="v-task-warn">当前模型未标注「图生图」能力</div>}
-              <div style={{ marginTop: 7 }}>
-                <ParamEditor
-                  params={entry.params}
-                  negative={entry.negative}
-                  onChange={(params, negative) => patchParams(params, negative)}
-                  hint={false}
-                />
-              </div>
-            </FoldSection>
-
-            <FoldSection
-              id="note"
-              title="备注"
-              summary={entry.note ? '有备注' : '空'}
-              open={!!openSec.note}
-              onToggle={toggleSec}
-            >
-              <textarea
-                className="v-note-edit"
-                data-field="note"
-                rows={4}
-                value={entry.note}
-                placeholder="这条为什么值得留？改动了什么？"
-                onChange={(e) => void patchEntry(entry.id, { note: e.target.value })}
-              />
             </FoldSection>
 
             <FoldSection

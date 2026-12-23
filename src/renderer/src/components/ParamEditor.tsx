@@ -27,7 +27,8 @@ export default function ParamEditor({
   onChange,
   positive,
   onPositiveChange,
-  hint = true
+  hint = true,
+  mj = true
 }: {
   params: PromptParams
   negative: string
@@ -36,6 +37,8 @@ export default function ParamEditor({
   positive?: string
   onPositiveChange?: (text: string) => void
   hint?: boolean
+  /** false = 当前模型不是 Midjourney，隐藏 MJ 专属参数，只显示通用参数 */
+  mj?: boolean
 }): React.ReactElement {
   const toast = useStore((s) => s.toast)
   const extra = useMemo(() => params.extra ?? {}, [params.extra])
@@ -139,6 +142,61 @@ export default function ParamEditor({
     onPositiveChange(positive.slice(0, m.index).trimEnd())
     setRaw(tail)
     applyRaw(tail)
+  }
+
+  /* 非 Midjourney 模型：不显示 MJ 专属参数（版本 / P 值 / Sref / Style / Chaos 等） */
+  if (!mj) {
+    const generic: {
+      key: 'seed' | 'width' | 'height' | 'steps' | 'cfg' | 'sampler' | 'reference'
+      label: string
+      placeholder: string
+      numeric?: boolean
+    }[] = [
+      { key: 'seed', label: 'Seed', placeholder: '随机种子' },
+      { key: 'width', label: '宽', placeholder: '1024', numeric: true },
+      { key: 'height', label: '高', placeholder: '1024', numeric: true },
+      { key: 'steps', label: '步数', placeholder: '20', numeric: true },
+      { key: 'cfg', label: 'CFG', placeholder: '7', numeric: true },
+      { key: 'sampler', label: '采样器', placeholder: 'Euler a' },
+      { key: 'reference', label: '参考图', placeholder: '垫图 / 参考图说明' }
+    ]
+    const setGeneric = (key: (typeof generic)[number]['key'], raw: string, numeric?: boolean): void => {
+      const next: Record<string, unknown> = { ...params }
+      const v = raw.trim()
+      if (!v) delete next[key]
+      else if (numeric) {
+        const n = Number(v)
+        if (Number.isFinite(n)) next[key] = n
+        else delete next[key]
+      } else next[key] = v
+      onChange(next as PromptParams, negative)
+    }
+    return (
+      <div className="pe pe-generic" data-pe-generic>
+        <div className="pe-grid">
+          {generic.map((f) => (
+            <label
+              key={f.key}
+              className={'pe-field' + (f.key === 'reference' ? ' wide' : '')}
+            >
+              <span>{f.label}</span>
+              <input
+                className="input"
+                aria-label={f.label}
+                value={String((params as Record<string, unknown>)[f.key] ?? '')}
+                placeholder={f.placeholder}
+                onChange={(e) => setGeneric(f.key, e.target.value, f.numeric)}
+              />
+            </label>
+          ))}
+        </div>
+        {hint && (
+          <div className="pe-hint">
+            当前不是 Midjourney 模型：版本、P 值、Sref、Style、Chaos 等 MJ 专属参数已隐藏。
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (

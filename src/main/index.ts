@@ -182,8 +182,26 @@ function trayTemplate(): Electron.MenuItemConstructorOptions[] {
       click: () => quickPanel?.setPaused(!paused)
     })
   }
+  // 0.21.0：托盘也能直接切换开机自启（与设置页同一个配置源）
+  const launchAtLogin = !!ctx?.cfg.data.launchAtLogin
   items.push(
     { type: 'separator' },
+    {
+      label: '开机自动启动',
+      type: 'checkbox',
+      checked: launchAtLogin,
+      click: () => {
+        if (!ctx) return
+        const next = !ctx.cfg.data.launchAtLogin
+        // 开启时默认最小化到托盘，不直接弹主窗口遮挡当前工作
+        const cfg = ctx.cfg.patch(
+          next ? { launchAtLogin: true, startMinimized: true } : { launchAtLogin: false }
+        )
+        ctx.syncDesktop()
+        refreshTrayMenu()
+        win?.webContents.send('config:changed', cfg)
+      }
+    },
     { label: '显示主窗口', click: () => showMainWindow() },
     { type: 'separator' },
     {

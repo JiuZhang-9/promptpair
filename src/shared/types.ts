@@ -293,11 +293,15 @@ export interface AppConfig {
   minimizeToTray: boolean
   /** 登录 Windows 后自动启动 PromptPair */
   launchAtLogin: boolean
-  /** 开机自启时不显示主窗口，直接在托盘后台运行 */
+  /** 开机自启时不显示主窗口，直接在托盘后台运行（默认开启） */
   startMinimized: boolean
   /** 上次退出时的窗口位置与大小（含最大化标记） */
   winBounds?: WindowBounds
   winMaximized?: boolean
+  /** 启动默认值迁移标记（0.21.0：旧配置也默认托盘启动） */
+  startupDefaultVersion?: number
+  /** 底部批量操作栏缩放比例（0.8–1.6，默认 1.15；0.21.0） */
+  batchBarScale?: number
   /** 最后选中的集合（仅记忆，非业务数据） */
   lastCollectionId?: string
   /** 左栏是否收起（仅 UI 偏好，存 userData，不进库） */

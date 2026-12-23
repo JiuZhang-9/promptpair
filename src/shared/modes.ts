@@ -59,13 +59,24 @@ const MJ_CAPS: ModelCapabilities = {
   styleRef: true
 }
 
+/**
+ * 是否 Midjourney 模型（0.21.0）。
+ * 详情面板里 MJ 专属参数模块（版本 / P 值 / Sref / Style / Chaos 等）只在
+ * 当前模型是 Midjourney 时显示；兼容「Midjourney」「MJ」「MJ v6.1」等写法。
+ */
+export function isMidjourneyModel(name?: string): boolean {
+  const n = String(name ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+  if (!n) return false
+  return /^(midjourney|mj)(\s|[-_.]|\d|$)/.test(n)
+}
+
 /** 内置 / 自定义模型的默认能力；未知模型按 kind 兜底 */
 export function defaultCapabilities(
   name: string,
   kind: ModelKind = 'other'
 ): ModelCapabilities {
   const n = String(name ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
-  if (n === 'midjourney' || n === 'mj' || n.startsWith('midjourney ')) {
+  if (isMidjourneyModel(n)) {
     return { ...MJ_CAPS }
   }
   if (kind === 'video') return { ...VIDEO_CAPS }

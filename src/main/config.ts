@@ -14,7 +14,9 @@ const DEFAULTS: Omit<AppConfig, 'libraryPath'> = {
   autoGroupByStem: true,
   minimizeToTray: false,
   launchAtLogin: false,
-  startMinimized: false,
+  startMinimized: true,
+  startupDefaultVersion: 2,
+  batchBarScale: 1.15,
   sidebarCollapsed: false,
   rightPanelCollapsed: false,
   viewerPaneWidth: 480,
@@ -38,11 +40,16 @@ export function defaultLibraryPath(): string {
 
 export class Config {
   private file: string
+  private migrated = false
   data: AppConfig
 
   constructor() {
     this.file = path.join(app.getPath('userData'), 'config.json')
     this.data = this.load()
+    if (this.migrated) {
+      this.migrated = false
+      this.save()
+    }
   }
 
   private load(): AppConfig {
@@ -57,6 +64,13 @@ export class Config {
       ...raw,
       libraryPath: raw.libraryPath && raw.libraryPath.trim() ? raw.libraryPath : defaultLibraryPath()
     }
+    // 0.21.0：开机自启默认行为改为「最小化到托盘」，不再直接弹主窗口。
+    // 旧配置只迁移一次；之后用户手动关闭该开关仍以手改为准。
+    if (raw.startupDefaultVersion !== DEFAULTS.startupDefaultVersion) {
+      cfg.startMinimized = true
+      cfg.startupDefaultVersion = DEFAULTS.startupDefaultVersion
+      this.migrated = true
+    }
     // 0.6.0 把默认卡片宽度从 220 调到 200；只迁移还没保存过 uiScale 的旧配置，
     // 之后用户自己调过的值不再覆盖。
     if (raw.uiScale == null && raw.thumbSize === 220) cfg.thumbSize = 200
@@ -66,6 +80,8 @@ export class Config {
     cfg.viewerPaneWidth = Number.isFinite(pane)
       ? Math.max(360, Math.min(760, Math.round(pane)))
       : 480
+    const bb = Number(cfg.batchBarScale)
+    cfg.batchBarScale = Number.isFinite(bb) ? Math.max(0.8, Math.min(1.6, bb)) : 1.15
     return cfg
   }
 
@@ -89,6 +105,10 @@ export class Config {
       next.viewerPaneWidth = Number.isFinite(n)
         ? Math.max(360, Math.min(760, Math.round(n)))
         : 480
+    }
+    if (next.batchBarScale != null) {
+      const n = Number(next.batchBarScale)
+      next.batchBarScale = Number.isFinite(n) ? Math.max(0.8, Math.min(1.6, n)) : 1.15
     }
     Object.assign(this.data, next)
     this.save()

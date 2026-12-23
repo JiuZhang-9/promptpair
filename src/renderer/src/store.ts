@@ -120,6 +120,8 @@ export interface StoreState {
   anchorId: string | null
   /** 键盘焦点：与 selectedIds 分开，J/K 只移动它，Space 才切换选中 */
   focusIndex: number | null
+  /** 仅键盘移动焦点时递增；画廊据此滚动，鼠标点选不会触发滚动跳动（0.21.0） */
+  focusScrollTick: number
   /** 大图查看器当前条目；null = 关闭 */
   viewerId: string | null
   /** 打开查看器时当前筛选结果的顺序快照：单图条目用滚轮/方向键翻记录 */
@@ -251,7 +253,8 @@ const EMPTY_CFG: AppConfig = {
   autoGroupByStem: true,
   minimizeToTray: false,
   launchAtLogin: false,
-  startMinimized: false,
+  startMinimized: true,
+  batchBarScale: 1.15,
   sidebarCollapsed: false,
   rightPanelCollapsed: false,
   quickPanelEnabled: false,
@@ -333,6 +336,7 @@ export const useStore = create<StoreState>((set, get) => ({
   selectedIds: [],
   anchorId: null,
   focusIndex: null,
+  focusScrollTick: 0,
   viewerId: null,
   viewerIds: [],
   viewerIndex: -1,
@@ -366,6 +370,15 @@ export const useStore = create<StoreState>((set, get) => ({
         rightPanelCollapsed: snap.config.rightPanelCollapsed ?? false
       })
       applyUiScaleVar(snap.config.uiScale)
+
+      // 主进程托盘菜单改了配置（如开机自启）时，同步到界面与本地偏好
+      window.pp.on('config:changed', (cfg: AppConfig) => {
+        set({ config: cfg })
+        applyUiScaleVar(cfg.uiScale)
+        if (typeof cfg.sidebarCollapsed === 'boolean') set({ sidebarCollapsed: cfg.sidebarCollapsed })
+        if (typeof cfg.rightPanelCollapsed === 'boolean')
+          set({ rightPanelCollapsed: cfg.rightPanelCollapsed })
+      })
 
       // 主题：跟随系统
       const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
@@ -728,7 +741,7 @@ export const useStore = create<StoreState>((set, get) => ({
           ? 0
           : list.length - 1
         : Math.max(0, Math.min(list.length - 1, cur + delta))
-    set({ focusIndex: next })
+    set({ focusIndex: next, focusScrollTick: get().focusScrollTick + 1 })
   },
   toggleFocusSelection: () => {
     const s = get()
@@ -738,6 +751,7 @@ export const useStore = create<StoreState>((set, get) => ({
     const id = list[idx].id
     set({
       focusIndex: idx,
+      focusScrollTick: s.focusScrollTick + 1,
       selectedIds: s.selectedIds.includes(id)
         ? s.selectedIds.filter((x) => x !== id)
         : [...s.selectedIds, id],

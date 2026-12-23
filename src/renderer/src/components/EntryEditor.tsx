@@ -3,7 +3,7 @@ import type { Asset, EntryDraft, ModelKind, PromptParams } from '../../../shared
 import { assetMap, groupMap, mediaUrl, tagMap, thumbUrl, useStore } from '../store'
 import { copyVariants, isMjEntry } from '../../../shared/copyVariants'
 import { withSyncedCodes } from '../../../shared/mjParams'
-import { capabilitiesOf } from '../../../shared/modes'
+import { capabilitiesOf, isMidjourneyModel } from '../../../shared/modes'
 import { Field, Icon, Stars, copyText, formatBytes } from './ui'
 import ModelPicker from './ModelPicker'
 import ModelCaps from './ModelCaps'
@@ -452,6 +452,7 @@ export default function EntryEditor(): React.ReactElement | null {
   const modelCaps = capabilitiesOf(modelPreset, currentModel, modelKind)
   const draftTask = draft.task ?? 't2i'
   const taskWarning = draftTask === 'i2i' && !modelCaps.i2i
+  const isMjModel = isMidjourneyModel(currentModel)
 
   return (
     <div className="es-screen" data-editor-screen>
@@ -694,7 +695,9 @@ export default function EntryEditor(): React.ReactElement | null {
           <div className="es-sec">
             <div className="es-sec-head">
               <h4>生成参数</h4>
-              <span className="es-sec-hint">MJ 参数整串粘，点解析拆字段</span>
+              <span className="es-sec-hint">
+                {isMjModel ? 'MJ 参数整串粘，点解析拆字段' : '通用参数（MJ 专属项已隐藏）'}
+              </span>
             </div>
             <ParamEditor
               params={draft.params}
@@ -702,6 +705,7 @@ export default function EntryEditor(): React.ReactElement | null {
               onChange={setParamsAndNegative}
               positive={draft.positive}
               onPositiveChange={(text) => patch({ positive: text })}
+              mj={isMjModel}
             />
           </div>
 

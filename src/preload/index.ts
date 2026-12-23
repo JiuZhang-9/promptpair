@@ -188,7 +188,8 @@ const api = {
       'quickPanel:status',
       'app:openEntry',
       'app:openSettings',
-      'lib:changed'
+      'lib:changed',
+      'config:changed'
     ])
     if (!allowed.has(channel)) throw new Error('非法事件：' + channel)
     const listener = (_e: unknown, payload: any): void => cb(payload)

@@ -92,6 +92,7 @@ app.whenReady().then(async () => {
         })),
         bodies: document.querySelectorAll('.v-fold-body').length,
         related: document.querySelectorAll('.v-rel').length,
+        relatedBox: (() => { const r = document.querySelector('.v-rel')?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null })(),
         relatedTitles: [...document.querySelectorAll('.v-rel-title')].slice(0, 3).map(e => e.textContent)
       }
     })()`)
@@ -99,12 +100,21 @@ app.whenReady().then(async () => {
     check('查看器打开', base.viewer)
     check('默认右栏 480px', base.infoW >= 470 && base.infoW <= 500, base.infoW)
     const fold = Object.fromEntries(base.folds.map((f) => [f.title, f.open]))
+    check(
+      '模块顺序符合 0.21.0',
+      base.folds.map((f) => f.title).join(' → ') ===
+        '提示词 → 生成参数 → 备注 → 负向提示词 → 标签和集合 → 关联推荐 → 产物文件与来源 → 配色分析',
+      base.folds.map((f) => f.title)
+    )
     check('提示词默认展开', fold['提示词'] === true)
+    check('生成参数紧随提示词默认展开', fold['生成参数'] === true)
+    check('备注默认折叠', fold['备注'] === false)
+    check('负向提示词默认折叠', fold['负向提示词'] === false)
     check('关联推荐默认展开', fold['关联推荐'] === true)
-    check('参数默认折叠', fold['生成参数'] === false)
     check('产物文件默认折叠', fold['产物文件与来源'] === false)
-    check('初始只渲染 2 个展开区', base.bodies === 2, base.bodies)
+    check('初始只渲染 3 个展开区', base.bodies === 3, base.bodies)
     check('有推荐结果', base.related > 0, base.related)
+    check('关联推荐卡片已放大（大图卡）', !!base.relatedBox && base.relatedBox.w >= 160 && base.relatedBox.h >= 110, base.relatedBox)
     await shot(win, '019-01-viewer')
 
     // 拖分隔条：向右拖 90px（往左拖会加宽右栏）
@@ -143,19 +153,19 @@ app.whenReady().then(async () => {
     })
     check('跳转后推荐重新计算', afterJump.related > 0, afterJump.related)
 
-    // 展开标签与集合
+    // 展开标签和集合
     const metaClick = await js(`(() => {
-      const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes('标签与集合'))
+      const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes('标签和集合'))
       btn?.click()
       return { clicked: !!btn }
     })()`)
     await sleep(400)
     const meta = await js(`(() => {
-      const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes('标签与集合'))
+      const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes('标签和集合'))
       const sec = btn?.closest('.v-fold')
       return { open: !!sec?.classList.contains('open'), tags: sec?.querySelectorAll('.v-pillbtn').length || 0, body: !!sec?.querySelector('.v-fold-body') }
     })()`)
-    check('标签与集合可展开', metaClick.clicked && meta.open && meta.body, meta)
+    check('标签和集合可展开', metaClick.clicked && meta.open && meta.body, meta)
     check('展开后能看到标签', meta.tags > 0, meta.tags)
 
     // 配置折叠

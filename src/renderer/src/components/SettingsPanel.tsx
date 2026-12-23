@@ -228,6 +228,22 @@ export default function SettingsPanel(): React.ReactElement {
             />
           </Row>
           <Row
+            label="底部悬浮栏大小"
+            desc={`选中卡片后的批量操作条 · ${Math.round((config.batchBarScale ?? 1.15) * 100)}%`}
+          >
+            <input
+              id="batchbar-scale-input"
+              type="range"
+              min={80}
+              max={160}
+              step={5}
+              value={Math.round((config.batchBarScale ?? 1.15) * 100)}
+              onChange={(e) =>
+                void applyConfig({ batchBarScale: Number(e.target.value) / 100 })
+              }
+            />
+          </Row>
+          <Row
             label="界面大小"
             desc={`拖动后松手应用 · ${uiDraft}%`}
           >
@@ -251,23 +267,23 @@ export default function SettingsPanel(): React.ReactElement {
           <Row label="窗口大小与位置" desc="下次打开自动恢复上次的大小、位置和最大化状态">
             <span className="muted">自动记忆</span>
           </Row>
-          <Row label="开机自动启动" desc="登录 Windows 后自动打开 PromptPair">
+          <Row label="开机自动启动" desc="登录 Windows 后自动启动；默认只在托盘后台运行，不遮挡当前工作">
             <Toggle
               label=""
               checked={config.launchAtLogin}
               onChange={(v) =>
                 void applyConfig(
-                  v ? { launchAtLogin: true } : { launchAtLogin: false, startMinimized: false }
+                  v ? { launchAtLogin: true, startMinimized: true } : { launchAtLogin: false }
                 )
               }
             />
           </Row>
           <Row
-            label="开机时后台启动"
+            label="启动后最小化到托盘"
             desc={
               config.launchAtLogin
-                ? '不弹主窗口，直接在托盘运行；双击托盘图标打开'
-                : '先开启「开机自动启动」才能使用'
+                ? '默认开启：开机不弹主窗口，只在托盘出现；关闭后开机才会直接显示主窗口'
+                : '先开启「开机自动启动」才能使用；开启后默认最小化到托盘'
             }
           >
             <Toggle

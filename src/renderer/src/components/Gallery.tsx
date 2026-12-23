@@ -365,6 +365,7 @@ export default function Gallery(): React.ReactElement {
   const galleryLayout = useStore((s) => s.galleryLayout)
   const selectedIds = useStore((s) => s.selectedIds)
   const focusIndex = useStore((s) => s.focusIndex)
+  const focusScrollTick = useStore((s) => s.focusScrollTick)
   const setFocusIndex = useStore((s) => s.setFocusIndex)
   const tagIds = useStore((s) => s.tagIds)
   const filterByTag = useStore((s) => s.filterByTag)
@@ -429,7 +430,6 @@ export default function Gallery(): React.ReactElement {
   const [cardMenu, setCardMenu] = useState<{ entryId: string; x: number; y: number } | null>(null)
   const [menuExport, setMenuExport] = useState(false)
   const cardMenuRef = useRef<HTMLDivElement>(null)
-  const suppressFocusScroll = useRef(false)
   const dragDepth = useRef(0)
 
   // 右键菜单：视口边缘收进来；滚动/Esc/点外部关闭
@@ -540,14 +540,13 @@ export default function Gallery(): React.ReactElement {
     setScrollTop(0)
   }, [q, entries.length])
 
-  // 键盘焦点移动时，把目标行/卡片滚进视野（瀑布流按卡片实际位置）
+  // 只有键盘移动焦点（J/K、方向键、Space）才把卡片滚进视野；
+  // 鼠标点击 / 右键 / 打开查看器只设置焦点，不滚动，避免点底部露边卡片时画面跳动。
+  const scrolledTick = useRef(focusScrollTick)
   useEffect(() => {
+    if (focusScrollTick === scrolledTick.current) return
+    scrolledTick.current = focusScrollTick
     if (focusIndex == null) return
-    // 右键菜单会顺带设置焦点；这里不要因此触发滚动，否则菜单会被 scroll 监听立刻关掉
-    if (suppressFocusScroll.current) {
-      suppressFocusScroll.current = false
-      return
-    }
     const el = scrollRef.current
     if (!el) return
     let top: number, bottom: number
@@ -565,7 +564,7 @@ export default function Gallery(): React.ReactElement {
     else if (bottom > el.scrollTop + el.clientHeight) {
       el.scrollTop = bottom - el.clientHeight + PAD
     }
-  }, [focusIndex, cols, rowH, masonry, mLayout])
+  }, [focusScrollTick, focusIndex, cols, rowH, masonry, mLayout])
 
   // 筛选结果变短后，把越界的焦点收回来
   useEffect(() => {
@@ -810,7 +809,6 @@ export default function Gallery(): React.ReactElement {
       onContextMenu={(e) => {
         e.preventDefault()
         e.stopPropagation()
-        suppressFocusScroll.current = true
         setFocusIndex(index)
         if (!selectedIds.includes(entry.id)) select(entry.id)
         setMenuExport(false)

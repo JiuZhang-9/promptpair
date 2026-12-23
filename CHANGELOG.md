@@ -23,6 +23,39 @@
 
 ---
 
+## [0.21.0] - 2026-12-23
+
+### 新增
+
+- **底部悬浮功能栏可自定义大小**：选中卡片后的批量操作条默认放大到 115%（高 DPI 屏更清楚），栏内新增 `A− / 百分比 / A＋` 按钮，也可在 设置 → 外观 → 底部悬浮栏大小 用 80%–160% 滑杆调整，比例写入配置下次沿用
+- **托盘菜单直接切换开机自启**：新增「开机自动启动」复选项；开启时默认同步启用「启动后最小化到托盘」，不遮挡当前工作
+- **详情右栏「负向提示词」独立成区**：不再挤在提示词下方，改为可折叠区块并默认折叠
+
+### 变更
+
+- **开机自启默认改为「启动后最小化到托盘」**：`startMinimized` 默认 true，旧配置一次性迁移为托盘启动；设置页文案同步说明，仍可手动关闭改为开机直接显示主窗口
+- **详情右栏模块重排**：按「提示词 → 生成参数 → 备注 → 负向提示词 → 标签和集合 → 关联推荐 → 产物文件与来源 → 配色分析」排序；生成参数紧随提示词并默认展开
+- **Midjourney 专属参数按当前模型显示**：版本、P 值、Sref / Profile、Style / Stylize、Chaos、比例等 MJ 参数与 MJ 复制档位，只在模型为 Midjourney（含 MJ / MJ v6.1 等写法）时显示；其它模型改为显示通用参数（Seed / 宽 / 高 / 步数 / CFG / 采样器 / 参考图）
+- **关联推荐改为大图卡片**：两列 4:3 图片卡（约 216×162，相比 42px 缩略图大幅放大），标题和推荐理由改为图片底部轻量叠层，点击整张图进入详情
+
+### 修复
+
+- **`Ctrl+B` 展开 / 收起侧边栏不再移动画布和卡片**：侧栏改为覆盖式抽屉（`position: absolute` 滑入滑出），画廊保留固定左侧起点与宽度，列数和卡片位置完全不变；窄屏仍自适应 228px 侧栏宽度
+- **点击画布底部仅露边的卡片不再跳动 / 强行滚入视野**：只有键盘移动焦点（`J/K`、方向键、`Space`）才滚动画廊，鼠标点选 / 右键 / 双击打开大图只设置焦点，不触发滚动
+
+### 开发
+
+- `styles.css`：`:root` 增加 `--sidebar-w` / `--detail-w`；侧栏与画廊改为浮层 + 固定左边距；0.21.0 末尾补充底部条缩放、关联大图卡片与负向折叠样式
+- `store.ts`：新增 `focusScrollTick`（仅在 `moveFocus` / `toggleFocusSelection` 时递增，供画廊区分键盘滚动与鼠标点选）；新增 `config:changed` 事件监听；`EMPTY_CFG` 补 `startMinimized: true` / `batchBarScale: 1.15`
+- `shared/modes.ts`：新增 `isMidjourneyModel()`，统一 MJ 模型判定；`shared/types.ts` 的 `AppConfig` 增加 `startupDefaultVersion` / `batchBarScale`
+- `main/config.ts`：`startupDefaultVersion` 迁移（旧配置一次性改为托盘启动并落盘）；`batchBarScale` 夹取 0.8–1.6
+- `main/index.ts`：托盘菜单新增「开机自动启动」开关；配置变化通过 `config:changed` 同步给主窗口；`main/preload` 事件白名单同步
+- `components/BatchBar.tsx` / `SettingsPanel.tsx`：批量条 `A− / A＋` 与设置页滑杆；`components/Viewer.tsx` / `EntryEditor.tsx` / `ParamEditor.tsx`：右栏重排、MJ 条件显示与通用参数编辑
+- `Gallery.tsx`：焦点滚动 effect 改为由 `focusScrollTick` 驱动；侧栏链路删除旧的宽度动画依赖
+- 验收：新增 `scripts/verify-021.cjs`（侧栏零位移 / 点击露边卡不滚动 / 自启迁移与设置开关 / 底部栏缩放与落盘 / 右栏顺序、负向折叠、MJ 条件显示、关联大图）；同步更新 `verify-ui` / `verify-013` / `verify-019`；`npm run typecheck`、`npm run build`、`verify-021` / `verify-ui` / `verify-019` / `verify-014` / `verify-013` / `verify-015` / `verify-017` / `verify-readability` / `verify-keys` 通过
+
+---
+
 ## [0.20.2] - 2026-12-19
 
 ### 修复

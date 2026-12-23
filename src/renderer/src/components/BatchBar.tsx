@@ -16,6 +16,7 @@ export default function BatchBar(): React.ReactElement | null {
   const refresh = useStore((s) => s.refresh)
   const toast = useStore((s) => s.toast)
   const openCompare = useStore((s) => s.openCompare)
+  const applyConfig = useStore((s) => s.applyConfig)
 
   const groups = useMemo(() => groupMap(data), [data.tagGroups])
   const tagModal = useStore((s) => s.batchTagModal)
@@ -49,6 +50,13 @@ export default function BatchBar(): React.ReactElement | null {
   const allSelected = selectedIds.length > 0 && selectedIds.length === total
   const selectedEntries = data.entries.filter((e) => selectedIds.includes(e.id))
   const allFavorite = selectedEntries.length > 0 && selectedEntries.every((e) => e.favorite)
+  // 0.21.0：底部悬浮栏自定义大小（80%–160%，默认 115%）
+  const bbScale = Math.max(0.8, Math.min(1.6, config.batchBarScale ?? 1.15))
+  const bbPct = Math.round(bbScale * 100)
+  const adjustBarScale = (delta: number): void => {
+    const next = Math.max(0.8, Math.min(1.6, Math.round((bbScale + delta) * 100) / 100))
+    if (next !== bbScale) void applyConfig({ batchBarScale: next })
+  }
 
   const applyTags = async (tagIds: string[]): Promise<void> => {
     if (!tagIds.length) return
@@ -73,7 +81,10 @@ export default function BatchBar(): React.ReactElement | null {
 
   return (
     <>
-      <div className="batchbar">
+      <div
+        className="batchbar"
+        style={{ '--bb-scale': String(bbScale) } as React.CSSProperties}
+      >
         <div className="bb-count">
           <b>{selectedIds.length}</b> 条已选中
         </div>
@@ -162,6 +173,29 @@ export default function BatchBar(): React.ReactElement | null {
         >
           <Icon name="trash" size={13} /> 删除
         </button>
+        <div className="bb-size" title="调整底部悬浮栏大小（记住比例）">
+          <button
+            type="button"
+            className="bb-size-btn"
+            data-bb-scale="down"
+            title="缩小底部栏"
+            aria-label="缩小底部栏"
+            onClick={() => adjustBarScale(-0.05)}
+          >
+            A−
+          </button>
+          <span className="bb-pct">{bbPct}%</span>
+          <button
+            type="button"
+            className="bb-size-btn"
+            data-bb-scale="up"
+            title="放大底部栏"
+            aria-label="放大底部栏"
+            onClick={() => adjustBarScale(0.05)}
+          >
+            A＋
+          </button>
+        </div>
         <button type="button" className="icon-btn" onClick={clearSelection} title="取消选择 (Esc)">
           <Icon name="close" size={15} strokeWidth={2.2} />
         </button>

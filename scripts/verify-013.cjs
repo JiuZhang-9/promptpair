@@ -138,7 +138,7 @@ app.whenReady().then(async () => {
     await js(
       win,
       `(() => {
-        const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes('标签与集合'))
+        const btn = [...document.querySelectorAll('.v-fold-btn')].find(b => b.querySelector('h4')?.textContent?.includes('标签和集合'))
         if (btn && !btn.closest('.v-fold')?.classList.contains('open')) btn.click()
         return true
       })()`

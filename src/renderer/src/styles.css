@@ -6,6 +6,8 @@
 
 :root,
 [data-theme='dark'] {
+  --sidebar-w: 244px;
+  --detail-w: 410px;
   /* 端点不顶死：黑不上纯黑、白不下纯白，层次靠中间灰阶过渡 */
   --bg: #131315;
   --surface: #18181b;
@@ -768,19 +770,26 @@ input[type='range']:hover::-webkit-slider-thumb {
 /* ═══════════ 侧栏 ═══════════ */
 
 .sidebar {
-  width: 244px;
-  flex: none;
+  /* 0.21.0：左栏改为覆盖式抽屉，不再占据画廊布局宽度；Ctrl+B 只滑出/滑入侧栏，
+     右侧画布与卡片位置完全不动（不重排列数） */
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--sidebar-w, 244px);
+  z-index: 28;
   background: var(--surface);
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  transition: width 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+  will-change: transform;
 }
 
 .main.sidebar-collapsed .sidebar {
-  width: 0;
+  transform: translateX(-100%);
   border-right-color: transparent;
 }
 
@@ -1200,6 +1209,8 @@ input[type='range']:hover::-webkit-slider-thumb {
 .gallery-wrap {
   flex: 1;
   min-width: 0;
+  /* 左侧永远给侧栏保留固定的画布起点：侧栏开合不会改变画廊宽度和卡片位置 */
+  margin-left: var(--sidebar-w, 244px);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -3517,8 +3528,9 @@ button.mini-tag.on {
 
 /* 窄屏 */
 @media (max-width: 1180px) {
-  .sidebar {
-    width: 218px;
+  :root {
+    --sidebar-w: 228px;
+    --detail-w: 364px;
   }
   .detail {
     width: 364px;
@@ -3980,7 +3992,7 @@ body {
 }
 
 :root {
-  --sidebar-w: 252px;
+  --sidebar-w: 244px;
   --detail-w: 410px;
 }
 
@@ -4329,10 +4341,6 @@ body {
   :root {
     --sidebar-w: 228px;
     --detail-w: 364px;
-  }
-
-  .sidebar {
-    width: 228px;
   }
 
   .right-dock {
@@ -7806,4 +7814,167 @@ body {
   color: var(--fg-4);
   font-size: 9.5px;
   line-height: 1.55;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   0.21.0「稳、大、顺」：侧栏浮层 / 底部栏缩放 / 详情重排 / 关联大图
+   ═══════════════════════════════════════════════════════════ */
+
+.main.sidebar-collapsed .sidebar {
+  pointer-events: none;
+}
+
+/* 底部悬浮功能栏：默认 115%，可 80%–160% 自定义（设置或栏内 A− / A＋） */
+.batchbar {
+  --bb-scale: 1.15;
+  gap: calc(4px * var(--bb-scale));
+  padding: calc(7px * var(--bb-scale)) calc(8px * var(--bb-scale)) calc(7px * var(--bb-scale))
+    calc(14px * var(--bb-scale));
+  border-radius: calc(var(--r-lg) * var(--bb-scale));
+  font-size: calc(12.5px * var(--bb-scale));
+}
+
+.batchbar .bb-count {
+  font-size: calc(13px * var(--bb-scale));
+}
+
+.batchbar .bb-sep {
+  height: calc(18px * var(--bb-scale));
+  margin: 0 calc(4px * var(--bb-scale));
+}
+
+.batchbar .bb-btn {
+  height: calc(27px * var(--bb-scale));
+  padding: 0 calc(9px * var(--bb-scale));
+  gap: calc(5px * var(--bb-scale));
+  border-radius: calc(var(--r-sm) * var(--bb-scale));
+  font-size: calc(12.5px * var(--bb-scale));
+}
+
+.batchbar .bb-btn .ico {
+  width: calc(13px * var(--bb-scale));
+  height: calc(13px * var(--bb-scale));
+}
+
+.batchbar .bb-stars {
+  padding: 0 calc(4px * var(--bb-scale));
+}
+
+.batchbar .bb-stars .ico {
+  width: calc(13px * var(--bb-scale));
+  height: calc(13px * var(--bb-scale));
+}
+
+.batchbar .icon-btn {
+  width: calc(28px * var(--bb-scale));
+  height: calc(28px * var(--bb-scale));
+}
+
+.batchbar .icon-btn .ico {
+  width: calc(15px * var(--bb-scale));
+  height: calc(15px * var(--bb-scale));
+}
+
+.bb-size {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: calc(4px * var(--bb-scale));
+  padding-left: calc(6px * var(--bb-scale));
+  border-left: 1px solid var(--line-2);
+}
+
+.bb-size-btn {
+  width: calc(25px * var(--bb-scale));
+  height: calc(25px * var(--bb-scale));
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: var(--fg-3);
+  font-size: calc(10px * var(--bb-scale));
+  font-weight: 600;
+  transition: 0.12s;
+}
+
+.bb-size-btn:hover {
+  background: var(--hl-strong);
+  color: var(--fg);
+}
+
+.bb-pct {
+  min-width: calc(38px * var(--bb-scale));
+  text-align: center;
+  font-size: calc(10px * var(--bb-scale));
+  color: var(--fg-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 关联推荐：大图卡片，文字只做轻量叠层 */
+.v-rel-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.v-rel {
+  position: relative;
+  display: block;
+  padding: 0;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--stage);
+}
+
+.v-rel-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  z-index: 0;
+}
+
+.v-rel-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease;
+}
+
+.v-rel:hover .v-rel-thumb img {
+  transform: scale(1.04);
+}
+
+.v-rel-main {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 22px 8px 6px;
+  gap: 1px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.76));
+  pointer-events: none;
+}
+
+.v-rel-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.v-rel-why {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.v-rel:focus-visible {
+  outline: 2px solid var(--fg-3);
+  outline-offset: 2px;
+}
+
+/* 负向提示词独立折叠区：默认折叠的紧凑输入框 */
+.v-fold .v-note-edit[data-field='negative'] {
+  min-height: 64px;
 }
