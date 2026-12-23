@@ -1,9 +1,9 @@
 /**
- * 0.22.0 验收：
+ * 0.22.0 / 0.22.2 验收：
  *   1. 左侧栏拖拽 / 方向键调宽，持久化，双击恢复自动
- *   2. 侧栏分区与分组逐个折叠；风格 / 标签、集成的模糊搜索与高亮
- *   3. 批量操作条高亮反相配色 + 选中卡片强调色
- *   4. 全局微交互动效（批量条 / 右键菜单 / 选中弹入 / 按钮 press）
+ *   2. 侧栏分区与分组逐个折叠；风格 / 标签、集合的模糊搜索与高亮
+ *   3. 底部操作托盘（实色深灰面 / 头部缩略图与计数 / 大号磁贴 / 无渐变导出块）+ 选中卡片强调色
+ *   4. 全局微交互动效（托盘弹入 / 右键菜单 / 选中弹入 / 按钮 press）
  *   5. 卡片右键菜单「复制图片」写入系统剪贴板
  *
  * 用法：node scripts/demo-seed.mjs && npm run build && npx electron scripts/verify-022.cjs
@@ -320,7 +320,7 @@ app.whenReady().then(async () => {
       sidebarWidth: cfgReset.sidebarWidth
     })
 
-    console.log('\n→ 3/4. 批量条高亮与选中态、动效')
+    console.log('\n→ 3/4. 底部操作托盘、选中态与动效')
     await js(win, `document.querySelector('.card')?.click()`)
     await sleep(450)
     const style = await js(win, `(() => {
@@ -331,13 +331,29 @@ app.whenReady().then(async () => {
       const count = bar.querySelector('.bb-count b')
       const exportBtn = bar.querySelector('.bb-btn.accent')
       const btn = bar.querySelector('.bb-btn')
+      const tile = bar.querySelector('.bb-tile')
+      const r = bar.getBoundingClientRect()
+      const scale = Number(getComputedStyle(bar).getPropertyValue('--bb-scale')) || 1
       return {
         bg: bcs.backgroundColor,
         bgImage: bcs.backgroundImage,
         color: bcs.color,
+        radius: parseFloat(bcs.borderTopLeftRadius),
         countBg: count ? getComputedStyle(count).backgroundImage : '',
-        exportBg: exportBtn ? getComputedStyle(exportBtn).backgroundImage : '',
+        countColor: count ? getComputedStyle(count).color : '',
+        exportBg: exportBtn ? getComputedStyle(exportBtn).backgroundColor : '',
+        exportBgImage: exportBtn ? getComputedStyle(exportBtn).backgroundImage : '',
         exportColor: exportBtn ? getComputedStyle(exportBtn).color : '',
+        exportBorder: exportBtn ? getComputedStyle(exportBtn).borderColor : '',
+        tiles: bar.querySelectorAll('.bb-tile').length,
+        tileH: tile ? Math.round(tile.getBoundingClientRect().height) : 0,
+        grip: !!bar.querySelector('.bb-grip'),
+        thumbs: bar.querySelectorAll('.bb-thumbs img, .bb-thumb-ph').length,
+        title: bar.querySelector('.bb-count')?.textContent || '',
+        sub: bar.querySelector('.bb-sub')?.textContent || '',
+        width: Math.round(r.width),
+        expectedW: Math.round(Math.min(760 * scale, innerWidth - 32)),
+        bottomGap: Math.round(innerHeight - r.bottom),
         selShadow: getComputedStyle(sel).boxShadow,
         selBorder: getComputedStyle(sel).borderColor,
         barAnim: bcs.animationName,
@@ -346,24 +362,42 @@ app.whenReady().then(async () => {
       }
     })()`)
     check(
-      '批量条深色渐变高亮（暗色主题不再纯白）',
+      '底部托盘为实色深灰面 + 圆角（不是渐变/纯白）',
       style &&
-        style.bg === 'rgba(0, 0, 0, 0)' &&
-        style.bgImage.includes('linear-gradient') &&
+        style.bg === 'rgb(27, 29, 35)' &&
+        style.bgImage === 'none' &&
         style.color === 'rgb(243, 246, 255)' &&
-        !style.bgImage.includes('243, 245, 250'),
+        style.radius >= 16,
       style
     )
     check(
-      '选中数量徽标与导出按钮使用强调色渐变',
+      '托盘头部包含握柄、已选缩略图与计数',
+      style && style.grip && style.thumbs >= 1 && style.title.includes('已选择 1 条记录') && style.sub.includes('批量操作'),
+      style
+    )
+    check(
+      '操作区为磁贴布局（默认 7 项以上）',
+      style && style.tiles >= 7 && style.tileH >= 70,
+      style
+    )
+    check(
+      '导出磁贴使用软强调色块（无渐变）',
       style &&
-        style.countBg.includes('linear-gradient') &&
-        style.exportBg.includes('linear-gradient') &&
-        style.exportColor === 'rgb(255, 255, 255)',
+        style.countBg === 'none' &&
+        style.countColor === 'rgb(201, 216, 255)' &&
+        style.exportBg === 'rgba(122, 162, 255, 0.14)' &&
+        style.exportBgImage === 'none' &&
+        style.exportColor === 'rgb(201, 216, 255)' &&
+        style.exportBorder.includes('122, 162, 255'),
+      style
+    )
+    check(
+      '托盘尺寸随 --bb-scale、居中悬浮不贴边',
+      style && Math.abs(style.width - style.expectedW) <= 2 && style.bottomGap === 16,
       style
     )
     check('选中卡片使用强调色描边与光晕', style && style.selBorder === 'rgb(122, 162, 255)' && style.selShadow.includes('122, 162, 255'), style)
-    check('批量条 / 选中卡片 / 按钮具备动效', style && style.barAnim.includes('bbIn') && style.selAnim.includes('cardSel') && style.btnTrans.includes('scale'), style)
+    check('托盘 / 选中卡片 / 磁贴具备动效', style && style.barAnim.includes('bbIn') && style.selAnim.includes('cardSel') && style.btnTrans.includes('scale'), style)
     await shot(win, '022-04-batchbar-bright')
 
     console.log('\n→ 5. 右键菜单「复制图片」')
@@ -393,7 +427,7 @@ app.whenReady().then(async () => {
     failed++
     console.error('✗ 验收异常：', e)
   }
-  console.log(failed ? `\n✗ 失败 ${failed} 项` : '\n✓ 0.22.0 全部通过')
+  console.log(failed ? `\n✗ 失败 ${failed} 项` : '\n✓ 0.22.2 / 0.22.0 相关验收全部通过')
   app.quit()
   setTimeout(() => process.exit(failed ? 1 : 0), 300)
 })

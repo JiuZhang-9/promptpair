@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { groupMap, selectEntries, useStore } from '../store'
+import { assetMap, groupMap, selectEntries, thumbUrl, useStore } from '../store'
 import { Icon, Modal, Stars } from './ui'
 import AiTagModal from './AiTagModal'
 
@@ -19,6 +19,7 @@ export default function BatchBar(): React.ReactElement | null {
   const applyConfig = useStore((s) => s.applyConfig)
 
   const groups = useMemo(() => groupMap(data), [data.tagGroups])
+  const assetsById = useMemo(() => assetMap(data), [data.assets])
   const tagModal = useStore((s) => s.batchTagModal)
   const setTagModal = useStore((s) => s.setBatchTagModal)
   const config = useStore((s) => s.config)
@@ -50,6 +51,10 @@ export default function BatchBar(): React.ReactElement | null {
   const allSelected = selectedIds.length > 0 && selectedIds.length === total
   const selectedEntries = data.entries.filter((e) => selectedIds.includes(e.id))
   const allFavorite = selectedEntries.length > 0 && selectedEntries.every((e) => e.favorite)
+  const thumbSlots = selectedEntries.slice(0, 3).map((e) => {
+    const a = assetsById.get(e.assetIds[0] ?? '')
+    return { id: e.id, src: a ? thumbUrl(a) : '', kind: a?.kind }
+  })
   // 0.21.0：底部悬浮栏自定义大小（80%–160%，默认 115%）
   const bbScale = Math.max(0.8, Math.min(1.6, config.batchBarScale ?? 1.15))
   const bbPct = Math.round(bbScale * 100)
@@ -84,121 +89,162 @@ export default function BatchBar(): React.ReactElement | null {
       <div
         className="batchbar"
         style={{ '--bb-scale': String(bbScale) } as React.CSSProperties}
+        role="region"
+        aria-label="批量操作"
       >
-        <div className="bb-count">
-          <b>{selectedIds.length}</b> 条已选中
+        <div className="bb-grip" aria-hidden="true" />
+        <div className="bb-head">
+          <div className="bb-thumbs" aria-hidden="true">
+            {thumbSlots.map((t) =>
+              t.src ? (
+                <img key={t.id} src={t.src} alt="" draggable={false} />
+              ) : (
+                <span key={t.id} className="bb-thumb-ph">
+                  <Icon name={t.kind === 'video' ? 'video' : 'text'} size={13} />
+                </span>
+              )
+            )}
+          </div>
+          <div className="bb-head-text">
+            <div className="bb-count">
+              已选择 <b>{selectedIds.length}</b> 条记录
+            </div>
+            <div className="bb-sub">批量操作 · 可选择更多卡片继续加入</div>
+          </div>
+          <div className="bb-head-tools">
+            <div className="bb-rate" title="批量评分">
+              <span className="bb-rate-label">评分</span>
+              <Stars
+                value={0}
+                size={13}
+                onChange={(v) =>
+                  void patchEntries(selectedIds, { rating: v }, { optimistic: true, quiet: true })
+                }
+              />
+            </div>
+            <div className="bb-size" title="调整底部操作托盘大小（记住比例）">
+              <button
+                type="button"
+                className="bb-size-btn"
+                data-bb-scale="down"
+                title="缩小操作托盘"
+                aria-label="缩小操作托盘"
+                onClick={() => adjustBarScale(-0.05)}
+              >
+                A−
+              </button>
+              <span className="bb-pct">{bbPct}%</span>
+              <button
+                type="button"
+                className="bb-size-btn"
+                data-bb-scale="up"
+                title="放大操作托盘"
+                aria-label="放大操作托盘"
+                onClick={() => adjustBarScale(0.05)}
+              >
+                A＋
+              </button>
+            </div>
+            <button
+              type="button"
+              className="icon-btn bb-close"
+              onClick={clearSelection}
+              title="取消选择 (Esc)"
+            >
+              <Icon name="close" size={15} strokeWidth={2.2} />
+            </button>
+          </div>
         </div>
-        <div className="bb-sep" />
-        <button
-          type="button"
-          className="bb-btn"
-          onClick={() => {
-            if (allSelected) clearSelection()
-            else selectMany(entries.map((e) => e.id))
-          }}
-        >
-          <Icon name="check" size={13} />
-          {allSelected ? '取消全选' : '全选结果'}
-        </button>
-        <button type="button" className="bb-btn" onClick={() => setTagModal('add')}>
-          <Icon name="plus" size={13} /> 加标签
-        </button>
-        <button type="button" className="bb-btn" onClick={() => setTagModal('remove')}>
-          <Icon name="minus" size={13} /> 移标签
-        </button>
-        {config.aiEnabled && config.aiApiKey.trim() && (
-          <button type="button" className="bb-btn" onClick={() => setAiOpen(true)}>
-            <Icon name="sparkles" size={13} /> AI 打标
-          </button>
-        )}
-        <button type="button" className="bb-btn" onClick={() => setCollModal(true)}>
-          <Icon name="folder" size={13} /> 归入集合
-        </button>
-        {selectedIds.length === 2 && (
+
+        <div className="bb-tiles">
           <button
             type="button"
-            className="bb-btn"
-            data-batch-compare
+            className="bb-btn bb-tile"
+            data-batch-selectall
             onClick={() => {
-              const [ea, eb] = selectedEntries
-              if (!ea || !eb) return
-              const firstImage = (e: typeof ea): string | undefined =>
-                e.assetIds.find((id) => data.assets.find((a) => a.id === id)?.kind === 'image')
-              const a = firstImage(ea)
-              const b = firstImage(eb)
-              if (!a || !b) {
-                toast('两条记录都需要至少一张图片才能对比')
-                return
-              }
-              openCompare({ entryId: ea.id, assetId: a }, { entryId: eb.id, assetId: b })
+              if (allSelected) clearSelection()
+              else selectMany(entries.map((e) => e.id))
             }}
-            title="把选中的两条记录并排 / 滑杆对比"
           >
-            <Icon name="swap" size={13} /> 对比
+            <Icon name={allSelected ? 'close' : 'check'} size={19} />
+            <span>{allSelected ? '取消全选' : '全选'}</span>
           </button>
-        )}
-        <div className="bb-stars">
-          <Stars
-            value={0}
-            size={13}
-            onChange={(v) =>
-              void patchEntries(selectedIds, { rating: v }, { optimistic: true, quiet: true })
+          <button type="button" className="bb-btn bb-tile" onClick={() => setTagModal('add')}>
+            <Icon name="plus" size={19} />
+            <span>加标签</span>
+          </button>
+          <button type="button" className="bb-btn bb-tile" onClick={() => setTagModal('remove')}>
+            <Icon name="minus" size={19} />
+            <span>移标签</span>
+          </button>
+          {config.aiEnabled && config.aiApiKey.trim() && (
+            <button type="button" className="bb-btn bb-tile" onClick={() => setAiOpen(true)}>
+              <Icon name="sparkles" size={19} />
+              <span>AI 打标</span>
+            </button>
+          )}
+          <button type="button" className="bb-btn bb-tile" onClick={() => setCollModal(true)}>
+            <Icon name="folder" size={19} />
+            <span>归入集合</span>
+          </button>
+          {selectedIds.length === 2 && (
+            <button
+              type="button"
+              className="bb-btn bb-tile"
+              data-batch-compare
+              onClick={() => {
+                const [ea, eb] = selectedEntries
+                if (!ea || !eb) return
+                const firstImage = (e: typeof ea): string | undefined =>
+                  e.assetIds.find((id) => data.assets.find((a) => a.id === id)?.kind === 'image')
+                const a = firstImage(ea)
+                const b = firstImage(eb)
+                if (!a || !b) {
+                  toast('两条记录都需要至少一张图片才能对比')
+                  return
+                }
+                openCompare({ entryId: ea.id, assetId: a }, { entryId: eb.id, assetId: b })
+              }}
+              title="把选中的两条记录并排 / 滑杆对比"
+            >
+              <Icon name="swap" size={19} />
+              <span>对比</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="bb-btn bb-tile"
+            onClick={() =>
+              void patchEntries(
+                selectedIds,
+                { favorite: !allFavorite },
+                { optimistic: true, quiet: true }
+              )
             }
-          />
-        </div>
-        <button
-          type="button"
-          className="bb-btn"
-          onClick={() =>
-            void patchEntries(
-              selectedIds,
-              { favorite: !allFavorite },
-              { optimistic: true, quiet: true }
-            )
-          }
-        >
-          <Icon name="heart" size={13} /> {allFavorite ? '取消收藏' : '收藏'}
-        </button>
-        <div className="bb-spacer" />
-        <button type="button" className="bb-btn accent" onClick={() => void exportPack(selectedIds, true)}>
-          <Icon name="package" size={13} /> 导出为分享包
-        </button>
-        <button
-          type="button"
-          className="bb-btn danger"
-          onClick={() => {
-            if (window.confirm(`删除选中的 ${selectedIds.length} 条记录？\n不再被引用的媒体文件会被一起清理。`))
-              void removeEntries(selectedIds)
-          }}
-        >
-          <Icon name="trash" size={13} /> 删除
-        </button>
-        <div className="bb-size" title="调整底部悬浮栏大小（记住比例）">
+          >
+            <Icon name="heart" size={19} />
+            <span>{allFavorite ? '取消收藏' : '收藏'}</span>
+          </button>
           <button
             type="button"
-            className="bb-size-btn"
-            data-bb-scale="down"
-            title="缩小底部栏"
-            aria-label="缩小底部栏"
-            onClick={() => adjustBarScale(-0.05)}
+            className="bb-btn accent bb-tile"
+            onClick={() => void exportPack(selectedIds, true)}
           >
-            A−
+            <Icon name="package" size={19} />
+            <span>导出分享包</span>
           </button>
-          <span className="bb-pct">{bbPct}%</span>
           <button
             type="button"
-            className="bb-size-btn"
-            data-bb-scale="up"
-            title="放大底部栏"
-            aria-label="放大底部栏"
-            onClick={() => adjustBarScale(0.05)}
+            className="bb-btn danger bb-tile"
+            onClick={() => {
+              if (window.confirm(`删除选中的 ${selectedIds.length} 条记录？\n不再被引用的媒体文件会被一起清理。`))
+                void removeEntries(selectedIds)
+            }}
           >
-            A＋
+            <Icon name="trash" size={19} />
+            <span>删除</span>
           </button>
         </div>
-        <button type="button" className="icon-btn" onClick={clearSelection} title="取消选择 (Esc)">
-          <Icon name="close" size={15} strokeWidth={2.2} />
-        </button>
       </div>
 
       <Modal
