@@ -35,6 +35,8 @@ interface MarqueeDrag {
   moved: boolean
   additive: boolean
   base: string[]
+  /** 0.22.4：从卡片上开始拖拽时，没移动就交给卡片点击，不当作空白单击清空 */
+  startedOnCard: boolean
 }
 
 function Card({
@@ -56,7 +58,11 @@ function Card({
   onToggleFavorite,
   onTagClick,
   onCollectionClick,
-  onContextMenu
+  onContextMenu,
+  altDragCount,
+  draggable,
+  onDragStart,
+  onDragEnd
 }: {
   entry: PromptEntry
   width: number
@@ -78,6 +84,11 @@ function Card({
   onTagClick: (tagId: string) => void
   onCollectionClick: (collectionId: string) => void
   onContextMenu: (e: React.MouseEvent) => void
+  /** Alt 拖出时这张卡片会带出几条提示词（0 = 不可拖出；多选已选卡片 = 全部已选条数） */
+  altDragCount: number
+  draggable: boolean
+  onDragStart: (e: React.DragEvent<HTMLDivElement>) => void
+  onDragEnd: () => void
 }): React.ReactElement {
   const first = assets.get(entry.assetIds[0] ?? '')
   const textOnly = !first && entry.assetIds.length === 0
@@ -116,9 +127,18 @@ function Card({
 
   return (
     <div
-      className={'card' + (selected ? ' sel' : '') + (focused ? ' focused' : '') + (textOnly ? ' text-card' : '')}
+      className={
+        'card' +
+        (selected ? ' sel' : '') +
+        (focused ? ' focused' : '') +
+        (textOnly ? ' text-card' : '') +
+        (altDragCount > 0 ? ' alt-draggable' : '')
+      }
       data-id={entry.id}
       style={{ width }}
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       onClick={onSelect}
       onDoubleClick={(e) => {
         // 0.20.2：单击只选中（方便 Ctrl+C 复制提示词），双击打开大图；按钮上的双击不触发
@@ -135,6 +155,12 @@ function Card({
       }}
       title={entry.title}
     >
+      {altDragCount > 0 && (
+        <div className="card-drag-hint" aria-hidden="true">
+          <Icon name="upload" size={11} strokeWidth={2.2} />
+          <span>{altDragCount > 1 ? `拖出 ${altDragCount} 条` : '拖出提示词'}</span>
+        </div>
+      )}
       <div
         className="card-thumb"
         style={{ height: thumbH ?? width }}
@@ -396,6 +422,14 @@ export default function Gallery(): React.ReactElement {
   const assets = useMemo(() => assetMap(data), [data.assets])
   const groups = useMemo(() => groupMap(data), [data.tagGroups])
   const colls = useMemo(() => collMap(data), [data.collections])
+  const entriesById = useMemo(() => new Map(data.entries.map((e) => [e.id, e])), [data.entries])
+  const selectedPromptEntries = useMemo(
+    () =>
+      selectedIds
+        .map((id) => entriesById.get(id))
+        .filter((e): e is PromptEntry => !!e && !!e.positive.trim()),
+    [selectedIds, entriesById]
+  )
   const tagInfo = useMemo(() => {
     const m = new Map<string, { name: string; color: string }>()
     for (const t of data.tags) {
@@ -433,6 +467,51 @@ export default function Gallery(): React.ReactElement {
   const [menuExport, setMenuExport] = useState(false)
   const cardMenuRef = useRef<HTMLDivElement>(null)
   const dragDepth = useRef(0)
+  // 0.22.4：Alt + 左键拖出提示词；普通左键从卡片上也能直接框选
+  const [altHeld, setAltHeld] = useState(false)
+  const [dragOut, setDragOut] = useState(false)
+  const altDragAllowedRef = useRef(false)
+  const dragGhostRef = useRef<HTMLDivElement | null>(null)
+  const clearDragGhost = (): void => {
+    if (dragGhostRef.current) {
+      dragGhostRef.current.remove()
+      dragGhostRef.current = null
+    }
+  }
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent): void => {
+      if (e.key === 'Alt') setAltHeld(true)
+    }
+    const up = (e: KeyboardEvent): void => {
+      if (e.key === 'Alt') {
+        setAltHeld(false)
+        altDragAllowedRef.current = false
+      }
+    }
+    const reset = (): void => {
+      setAltHeld(false)
+      setDragOut(false)
+      altDragAllowedRef.current = false
+      clearDragGhost()
+    }
+    const onDragEnd = (): void => {
+      setDragOut(false)
+      altDragAllowedRef.current = false
+      clearDragGhost()
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', reset)
+    window.addEventListener('dragend', onDragEnd)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', reset)
+      window.removeEventListener('dragend', onDragEnd)
+      clearDragGhost()
+    }
+  }, [])
 
   // 右键菜单：视口边缘收进来；滚动/Esc/点外部关闭
   useLayoutEffect(() => {
@@ -649,7 +728,17 @@ export default function Gallery(): React.ReactElement {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 || dragging) return
     const target = e.target as HTMLElement
-    if (target.closest('.card, button, a, input, textarea, .empty')) return
+    if (target.closest('button, a, input, textarea, .empty')) {
+      altDragAllowedRef.current = false
+      return
+    }
+    const onCard = !!target.closest('.card')
+    // Alt + 左键从卡片开始：交给 Card 的 HTML5 拖拽（提示词拖出），不启动框选
+    if ((e.altKey || altHeld) && onCard) {
+      altDragAllowedRef.current = e.altKey
+      return
+    }
+    altDragAllowedRef.current = false
     const el = scrollRef.current
     const wrap = wrapRef.current
     if (!el || !wrap) return
@@ -664,7 +753,8 @@ export default function Gallery(): React.ReactElement {
       lastY: e.clientY - startRect.top,
       moved: false,
       additive: e.ctrlKey || e.metaKey,
-      base: useStore.getState().selectedIds.slice()
+      base: useStore.getState().selectedIds.slice(),
+      startedOnCard: onCard
     }
     marqueeRef.current = drag
 
@@ -712,8 +802,8 @@ export default function Gallery(): React.ReactElement {
         window.setTimeout(() => {
           suppressClick.current = false
         }, 0)
-      } else if (d) {
-        // 空白处单击：清空选中并收起详情
+      } else if (d && !d.startedOnCard) {
+        // 空白处单击：清空选中并收起详情（从卡片上起手且没拖动则交给卡片 click）
         clearSelection()
         closeViewer()
       }
@@ -751,10 +841,81 @@ export default function Gallery(): React.ReactElement {
     rafRef.current = requestAnimationFrame(autoScroll)
   }
 
+  const dragEntriesFor = (entry: PromptEntry): PromptEntry[] => {
+    if (selectedIds.includes(entry.id)) return selectedPromptEntries
+    return entry.positive.trim() ? [entry] : []
+  }
+
+  const isInternalCardDrag = (e: React.DragEvent): boolean =>
+    Array.from(e.dataTransfer?.types ?? []).includes('application/x-promptpair-prompt')
+
+  const onCardDragStart = (e: React.DragEvent<HTMLDivElement>, entry: PromptEntry): void => {
+    if (!e.altKey || !altDragAllowedRef.current) {
+      altDragAllowedRef.current = false
+      e.preventDefault()
+      return
+    }
+    const list = dragEntriesFor(entry)
+    if (!list.length) {
+      altDragAllowedRef.current = false
+      e.preventDefault()
+      return
+    }
+    const text = list.map((x) => x.positive.trim()).join('\n\n')
+    const dt = e.dataTransfer
+    dt.effectAllowed = 'copy'
+    dt.setData('text/plain', text)
+    dt.setData('application/x-promptpair-prompt', String(list.length))
+    altDragAllowedRef.current = false
+
+    // 拖影：缩略图 + 条数 / 提示词预览（放在屏幕外，交给 setDragImage 快照）
+    clearDragGhost()
+    const ghost = document.createElement('div')
+    ghost.className = 'drag-ghost'
+    const firstAsset = assets.get(entry.assetIds[0] ?? '')
+    if (firstAsset) {
+      const img = document.createElement('img')
+      img.src = thumbUrl(firstAsset)
+      img.alt = ''
+      img.draggable = false
+      ghost.appendChild(img)
+    }
+    const info = document.createElement('div')
+    info.className = 'drag-ghost-text'
+    const title = document.createElement('b')
+    title.textContent = list.length > 1 ? `拖出 ${list.length} 条提示词` : '拖出提示词'
+    const preview = document.createElement('span')
+    const sample = list[0].positive.trim().replace(/\s+/g, ' ')
+    preview.textContent = sample.length > 42 ? sample.slice(0, 42) + '…' : sample
+    info.append(title, preview)
+    ghost.appendChild(info)
+    document.body.appendChild(ghost)
+    dragGhostRef.current = ghost
+    try {
+      dt.setDragImage(ghost, 22, 22)
+    } catch {
+      /* ignore */
+    }
+    window.setTimeout(() => {
+      if (dragGhostRef.current === ghost) {
+        ghost.remove()
+        dragGhostRef.current = null
+      }
+    }, 280)
+    setDragOut(true)
+  }
+
+  const onCardDragEnd = (): void => {
+    setDragOut(false)
+    altDragAllowedRef.current = false
+    clearDragGhost()
+  }
+
   const handleDrop = async (e: React.DragEvent): Promise<void> => {
     e.preventDefault()
     dragDepth.current = 0
     setDragging(false)
+    if (isInternalCardDrag(e)) return
     const files = Array.from(e.dataTransfer.files ?? [])
     const paths = files.map((f) => window.pp.pathForFile(f)).filter(Boolean)
     if (!paths.length) {
@@ -773,8 +934,14 @@ export default function Gallery(): React.ReactElement {
   const menuVariants = menuEntry ? copyVariants(menuEntry) : []
 
   /** 卡片渲染（网格与瀑布流共用）：index 用于选中/焦点，thumbH 仅瀑布流传入 */
-  const renderCard = (entry: PromptEntry, index: number, thumbH?: number): React.ReactElement => (
-    <Card
+  const renderCard = (entry: PromptEntry, index: number, thumbH?: number): React.ReactElement => {
+    const dragCount = selectedIds.includes(entry.id)
+      ? selectedPromptEntries.length
+      : entry.positive.trim()
+        ? 1
+        : 0
+    return (
+      <Card
       key={entry.id}
       entry={entry}
       width={cardW}
@@ -827,14 +994,20 @@ export default function Gallery(): React.ReactElement {
         setMenuExport(false)
         setCardMenu({ entryId: entry.id, x: e.clientX, y: e.clientY })
       }}
+      altDragCount={dragCount}
+      draggable={dragCount > 0 && (altHeld || dragOut)}
+      onDragStart={(e) => onCardDragStart(e, entry)}
+      onDragEnd={onCardDragEnd}
     />
-  )
+    )
+  }
 
   return (
     <div
-      className="gallery-wrap"
+      className={'gallery-wrap' + (altHeld ? ' alt-held' : '')}
       ref={wrapRef}
       onDragEnter={(e) => {
+        if (isInternalCardDrag(e)) return
         e.preventDefault()
         dragDepth.current++
         if (e.dataTransfer.types.includes('Files')) setDragging(true)
@@ -844,6 +1017,7 @@ export default function Gallery(): React.ReactElement {
         e.dataTransfer.dropEffect = 'copy'
       }}
       onDragLeave={(e) => {
+        if (isInternalCardDrag(e)) return
         e.preventDefault()
         dragDepth.current--
         if (dragDepth.current <= 0) {

@@ -23,6 +23,26 @@
 
 ---
 
+## [0.22.4] - 2026-12-24
+
+### 变更
+
+- **任意位置直接框选**：不再必须从卡片缝隙起手——在画廊空白或任意卡片上按住左键拖拽都可以拉框，框到的卡片立即选中；卡片上的复制 / 收藏 / 眼睛 / 标签 / 集合等按钮不触发框选。单击选中、`Ctrl+单击` 加选、`Shift+单击` 范围选、双击打开大图保持原样；`Ctrl+拖拽` 仍为追加框选，上下边缘自动滚动
+- **`Alt + 左键拖拽` 拖出提示词**：按住 `Alt` 时卡片显示强调色描边、抓取光标与「拖出提示词」/「拖出 N 条」提示；`Alt+左键` 拖动卡片可把提示词正文拖到记事本、浏览器输入框、聊天输入框等接受文本拖放的位置并松手写入
+  - 未选中卡片：只带这一张的提示词正文
+  - 多选后拖任意已选卡片：一次带出全部已选记录（按选中顺序用空行分隔），拖影标出条数
+  - 拖影显示卡片缩略图、标题（拖出提示词 / 拖出 N 条提示词）和提示词预览；无提示词的纯图 / 空提示词卡片不启动拖出；`Alt` 单击不移动仍为普通选中
+- **内部拖回保护**：从卡片拖出的提示词带回内部标记，拖回画廊不会弹出「松开即可导入」蒙层、不会报「没有识别到本地文件路径」；图片文件拖入导入保持原有行为
+- 松开 `Alt`、窗口失焦或拖拽结束后恢复普通状态并清理拖影
+
+### 开发
+
+- `src/renderer/src/components/Gallery.tsx`：`Card` 增加 `altDragCount` / `draggable` / `onDragStart` / `onDragEnd` 与 `.card-drag-hint`；`MarqueeDrag` 增加 `startedOnCard`（从卡片起手未拖动不当作空白单击清空）；`onPointerDown` 允许从卡片非按钮区域起手框选，`Alt` 起手交给原生拖拽；新增 `window` `Alt` 键状态、`DataTransfer`（`text/plain` + `application/x-promptpair-prompt`）与自定义拖影；内部拖拽在 `onDragEnter` / `onDragLeave` / `handleDrop` 中跳过文件导入
+- `src/renderer/src/styles.css`：新增 0.22.4 段：`Alt` 悬停高亮 / 抓取光标 / 居中提示胶囊 / 屏幕外 `drag-ghost` 拖影样式
+- 验收：新增 `scripts/verify-drag.cjs`（从卡片起手框选 3 张、`Alt` 悬停提示与 `opacity=1` / `grab`、单张拖出内容 / 标记 / 拖影、多选带出 3 条空行分隔、未选卡片只带一张、按钮排除、`Alt` 复位、内部拖回不误导入、普通点击仍单选）；`typecheck`、`build`、`verify-drag`、`verify-ui`、`verify-021`、`verify-022`、`verify-keys`、`verify-016`、`verify-ai`、`verify-013` 通过；本地打包 `PromptPair-Setup-0.22.4.exe`（sha512 与 `latest.yml` 一致）解包实际应用复验全部通过
+
+---
+
 ## [0.22.3] - 2026-12-24
 
 ### 变更

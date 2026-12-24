@@ -9343,3 +9343,114 @@ input[type='range']:active::-webkit-slider-thumb {
   transform: none;
 }
 
+/* ═══════════════════════════════════════════════════════════
+   0.22.4：默认任意位置框选 + Alt 拖出提示词
+   普通左键拖拽从卡片上也能拉框选；按住 Alt 悬停卡片给出
+   强调色描边 / 抓取光标 / 「拖出提示词」提示，Alt+左键拖出文本。
+   ═══════════════════════════════════════════════════════════ */
+
+.gallery-wrap.alt-held .card.alt-draggable {
+  cursor: grab;
+}
+
+.gallery-wrap.alt-held .card.alt-draggable button {
+  cursor: pointer;
+}
+
+.gallery-wrap.alt-held .card.alt-draggable:active {
+  cursor: grabbing;
+}
+
+.gallery-wrap.alt-held .card.alt-draggable:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 12px 30px var(--accent-soft);
+}
+
+.card-drag-hint {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 99px;
+  border: 1px solid var(--accent-line);
+  background: rgba(14, 17, 26, 0.88);
+  color: #f3f6ff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.96);
+  transition: opacity 140ms var(--ease), transform 140ms var(--ease-spring);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.card-drag-hint .ico {
+  color: #bfd2ff;
+}
+
+.gallery-wrap.alt-held .card.alt-draggable:hover .card-drag-hint {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* 提示词拖出时的自定义拖影（屏幕外挂载，交给 setDragImage 快照） */
+.drag-ghost {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 320px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(156, 187, 255, 0.58);
+  background: #222834;
+  color: #f5f7ff;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  font-family: inherit;
+  pointer-events: none;
+}
+
+.drag-ghost img {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.drag-ghost-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.drag-ghost-text b {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.drag-ghost-text span {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #b9c5dc;
+}
+
